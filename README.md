@@ -32,10 +32,18 @@ browser tab, and comes back after a restart.
 
 ## Install
 
-### Desktop app (Windows)
+### Desktop app
 
-Download `Hearth-Setup-<version>.exe` from [Releases](https://github.com/rapdue/hearth/releases)
-and install it (per user, no admin rights). A portable `.exe` is there too.
+| | Download |
+| --- | --- |
+| Windows installer | [Hearth-Setup.exe](https://github.com/rapdue/hearth/releases/latest/download/Hearth-Setup.exe) |
+| Windows portable | [Hearth-portable.exe](https://github.com/rapdue/hearth/releases/latest/download/Hearth-portable.exe) |
+| Linux AppImage | [Hearth.AppImage](https://github.com/rapdue/hearth/releases/latest/download/Hearth.AppImage) |
+| Linux .deb | [all releases](https://github.com/rapdue/hearth/releases) |
+
+The Windows installer installs per user (no admin rights). The installed app and the AppImage
+**update themselves**: a new release downloads in the background and installs when you quit
+Hearth, or right away from the tray menu. The portable exe does not update.
 
 - The app's own server listens on a random port that only its window can use.
 - **Browser access** is off until you switch it on in Settings (port 4455 by default); it then
@@ -96,6 +104,16 @@ npm run app          # desktop app from source
 npm run dist         # Windows installer and portable exe in dist/
 npm run dist:linux   # AppImage and .deb (run on Linux)
 ```
+
+Releases are built by GitHub Actions: bump the version and push the tag.
+
+```sh
+npm version patch    # or minor / major: updates package.json and tags v<version>
+git push --follow-tags
+```
+
+The [release workflow](.github/workflows/release.yml) tests, builds Windows and Linux, and
+attaches the files to the release that the apps update from.
 
 The server is plain Node (`server.js`, no build step); the pages (`console.html`, `index.html`)
 are read on every request, so a browser reload shows changes. `pty-sessions.js` keeps the

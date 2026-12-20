@@ -1,6 +1,6 @@
 // Hearth as a desktop app: runs the same server in-process and shows it in a window.
 // The browser way (node server.js, Docker) is unchanged; this file is only used by `npm run app`.
-const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, nativeTheme, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, dialog, nativeImage, nativeTheme, session, Notification } = require('electron');
 const path = require('path');
 const crypto = require('crypto');
 const { dataDir } = require('../store.js');
@@ -74,6 +74,7 @@ async function boot() {
   }
   Menu.setApplicationMenu(null);
   createTray();
+  setupUpdates();
   if (SERVER_ONLY) { if (BROWSER_URL) shell.openExternal(BROWSER_URL); } else createWindow();
 }
 
@@ -186,6 +187,28 @@ function createTray() {
   setInterval(syncLang, 5000);
 }
 
+// Updates come from the GitHub releases (electron-updater, latest.yml). A new version downloads
+// in the background and installs when Hearth quits, so running consoles are not cut off; the tray
+// menu offers to restart now. Only the installed app updates: not `npm run app`, not the portable exe.
+let UPDATE = null; // {version, updater} once downloaded
+function setupUpdates() {
+  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR || process.env.HEARTH_NO_UPDATE === '1') return;
+  let updater;
+  try { updater = require('electron-updater').autoUpdater; } catch { return; }
+  updater.autoDownload = true;
+  updater.autoInstallOnAppQuit = true;
+  updater.logger = null;
+  updater.on('error', () => {});
+  updater.on('update-downloaded', info => {
+    UPDATE = { version: info.version, updater };
+    updateTray();
+    if (Notification.isSupported()) new Notification({ title: 'Hearth', body: t(`Version ${info.version} is ready. It installs when you quit Hearth.`, `Version ${info.version} ist bereit. Sie wird beim Beenden von Hearth installiert.`) }).show();
+  });
+  const check = () => updater.checkForUpdates().catch(() => {});
+  setTimeout(check, 10000);
+  setInterval(check, 6 * 3600 * 1000);
+}
+
 function updateTray() {
   if (!tray) return;
   const browser = EXTERNAL
@@ -197,6 +220,7 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: win || !SERVER_ONLY ? t('Open Hearth', 'Hearth öffnen') : t('Open in the app window', 'Im App-Fenster öffnen'), click: show },
     ...browser,
+    ...(UPDATE ? [{ type: 'separator' }, { label: t(`Restart and update to ${UPDATE.version}`, `Neu starten und auf ${UPDATE.version} aktualisieren`), click: () => { quitting = true; UPDATE.updater.quitAndInstall(); } }] : []),
     { type: 'separator' },
     // Connected to a script server: quitting closes only this window, the consoles keep running there.
     { label: EXTERNAL ? t('Quit', 'Beenden') : t('Quit (closes all consoles)', 'Beenden (schließt alle Consoles)'), click: () => { quitting = true; app.quit(); } },

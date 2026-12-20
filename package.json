@@ -37,6 +37,7 @@
     "node": ">=22.13"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "node-pty": "^1.1.0",
     "ws": "^8.23.4"
   },
@@ -83,13 +84,13 @@
       "createDesktopShortcut": true,
       "shortcutName": "Hearth",
       "include": "build/installer.nsh",
-      "artifactName": "Hearth-Setup-${version}.${ext}"
+      "artifactName": "Hearth-Setup.${ext}"
     },
     "portable": {
-      "artifactName": "Hearth-${version}-portable.${ext}"
+      "artifactName": "Hearth-portable.${ext}"
     },
     "appImage": {
-      "artifactName": "Hearth-${version}.${ext}"
+      "artifactName": "Hearth.${ext}"
     },
     "files": [
       "electron/**",
@@ -104,6 +105,21 @@
       "package.json",
       "LICENSE",
       "THIRD_PARTY_NOTICES.md"
-    ]
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "rapdue",
+        "repo": "hearth",
+        "releaseType": "draft"
+      }
+    ],
+    "deb": {
+      "artifactName": "hearth_${version}_${arch}.${ext}"
+    }
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true,
+    "electron-winstaller@5.4.0": true
   }
 }
