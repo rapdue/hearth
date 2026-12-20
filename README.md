@@ -16,7 +16,7 @@ browser tab, and comes back after a restart.
   [GitHub Copilot CLI](https://github.com/github/copilot-cli), [OpenAI Codex](https://github.com/openai/codex)
   and [OpenCode](https://github.com/sst/opencode). Only installed ones are offered.
 - **Status at a glance.** Each tab shows whether it is working, waiting for you or done, with
-  optional desktop notifications. Running time is counted per tool and per section; the
+  optional desktop notifications. Running time is counted per tool and, for the AI CLIs, per section; the
   analytics page also reads the local logs of the AI CLIs (turns, tokens, models).
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.

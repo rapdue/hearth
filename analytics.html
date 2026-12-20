@@ -56,7 +56,7 @@ main{max-width:1180px;margin:0 auto;padding:16px;display:flex;flex-direction:col
     <div class="card"><h2>Top projects <span>by turns (14 days)</span></h2><div id="projbars"></div></div>
     <div class="card"><h2>Activity by hour <span>0–23 h (14 days)</span></h2><div class="hchart" id="hchart"></div><div class="hlabs" id="hlabs"></div></div>
   </div>
-  <div class="card"><h2>Running time per section <span>30 days (today in brackets)</span></h2><div id="secbars"></div></div>
+  <div class="card"><h2>AI CLI running time per section <span>30 days</span></h2><div id="secbars"></div></div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -141,7 +141,7 @@ function renderView(){
     return `<div class="col" title="${esc(tip)}"><div class="stack">${inner}</div><div class="clab">${d.lab}</div></div>`;
   }).join('');
 
-  // Running time per section: the sidebar's sections are folders; names and label colors come
+  // AI CLI running time per section (shells not counted): the sidebar's sections are folders; names and label colors come
   // from the shared settings. On Windows folders differ only in case are one section.
   const names=JSON.parse(localStorage.consoleGrpNames||'{}'),labels=JSON.parse(localStorage.consoleLabels||'{}');
   const secs={};
@@ -151,7 +151,7 @@ function renderView(){
   }
   const secRows=Object.entries(secs).map(([key,g])=>{
     const name=names[key]||g.dir.split(/[\\/]/).filter(Boolean).pop()||g.dir,lab=labels[key];
-    return {label:lab?.t?`${name} · ${lab.t}`:name,color:lab?.c||'#73c991',val:g.tot,sub:g.tod&&g.tod!==g.tot?`(${fmtDur(g.tod)})`:'',tip:`${g.dir}: total ${fmtDur(g.tot)}, today ${fmtDur(g.tod)}`};
+    return {label:lab?.t?`${name} · ${lab.t}`:name,color:lab?.c||'#73c991',val:g.tot,sub:'',tip:`${g.dir}: total ${fmtDur(g.tot)}, today ${fmtDur(g.tod)}`};
   }).sort((a,b)=>b.val-a.val);
   renderBars($('secbars'),secRows,Math.max(1,...secRows.map(r=>r.val)),fmtDur);
 

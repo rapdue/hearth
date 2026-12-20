@@ -69,7 +69,7 @@ test('localDay uses the local calendar day', () => {
   assert.equal(localDay(new Date(2026, 0, 5, 23, 59).getTime()), '2026-01-05');
 });
 
-test('running time per section: counted per folder and day, same second of one tab once', () => {
+test('AI CLI running time per section: per folder and day, same second of one tab once, shells not counted', () => {
   const s = openStore(':memory:');
   const now = new Date(2026, 11, 20, 12, 0, 0).getTime(), t = now / 1000;
   s.addTime({ now, ticks: { a: { kind: 'claude', dir: 'C:\\code\\shop', secs: [t - 1, t] }, b: { kind: 'shell', dir: 'C:\\code\\api', secs: [t] } } });
@@ -77,7 +77,6 @@ test('running time per section: counted per folder and day, same second of one t
   s.addTime({ now, ticks: { d: { kind: 'claude', secs: [t] } } }); // no folder: kind only
   assert.deepEqual(s.sectionTime(30, now), {
     'C:\\code\\shop': { tot: 3, tod: 3 },
-    'C:\\code\\api': { tot: 1, tod: 1 },
   });
   s.resetDay('2026-12-20');
   assert.deepEqual(s.sectionTime(30, now), {});

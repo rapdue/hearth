@@ -85,11 +85,11 @@ function openStore(file = path.join(dataDir(), 'hearth.db')) {
     addTime({ ticks = {}, now = Date.now() } = {}) {
       const nowSec = Math.floor(now / 1000);
       const add = new Map(); // "day\u0000kind" -> sec
-      const addDir = new Map(); // "day\u0000dir" -> sec (the tab's section folder, when given)
+      const addDir = new Map(); // "day\u0000dir" -> sec: AI CLI time per section folder (not shells)
       for (const [tab, t] of Object.entries(ticks)) {
         if (!t || !Array.isArray(t.secs)) continue;
         const kind = String(t.kind || 'shell').slice(0, 32);
-        const dir = typeof t.dir === 'string' && t.dir ? t.dir.slice(0, 1024) : '';
+        const dir = kind !== 'shell' && typeof t.dir === 'string' && t.dir ? t.dir.slice(0, 1024) : '';
         let s = seen.get(tab); if (!s) seen.set(tab, s = new Set());
         for (const sec of t.secs) {
           if (!Number.isInteger(sec) || sec > nowSec + 5 || sec < nowSec - TICK_MEMORY || s.has(sec)) continue;
@@ -115,7 +115,7 @@ function openStore(file = path.join(dataDir(), 'hearth.db')) {
       return out;
     },
 
-    // {dir: {tot, tod}}: running time per section folder over the last `days` days, and today.
+    // {dir: {tot, tod}}: AI CLI running time per section folder over the last `days` days, and today.
     sectionTime(days = 30, now = Date.now()) {
       const today = localDay(now), out = {};
       for (const r of q.secSince.all(localDay(now - (days - 1) * 86400000))) {
