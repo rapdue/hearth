@@ -615,6 +615,9 @@ function settleTab(tab,data=false){
   if(!data){clearTimeout(tab.ltMax);tab.ltMax=setTimeout(()=>{clearTimeout(tab.lt);tab.live=true},10000)}
   tab.lt=setTimeout(()=>{clearTimeout(tab.ltMax);tab.live=true},1500);
 }
+// Links printed by programs (OSC 8, e.g. gh or git): open directly, without xterm's confirm and
+// its blank window first, which the desktop app blocks. Only http(s); the app hands them to the browser.
+const TERM_LINKS={allowNonHttpProtocols:false,activate:(e,uri)=>{if(/^https?:\/\//i.test(uri))window.open(uri,'_blank','noopener')}};
 function connectTab(tab,restart=false){
   if(tab.ws){tab.ws.onclose=null;tab.ws.close()}
   const c=cur();
@@ -672,7 +675,7 @@ function addTab(cwd,shell=DEF_SHELL,title='',existingId='',custom=false,kind='',
   const dir=(cwd||baseDir()).trim();
   const id=existingId||uid();
   const el=document.createElement('div');el.className='pane';$('wrap').appendChild(el);
-  const term=new Terminal({cursorBlink:true,fontFamily:'"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',fontSize:13,lineHeight:1.2,theme:{background:'#141414',foreground:'#e0e0e0',cursor:'#ffffff',selectionBackground:'#264f78'}});
+  const term=new Terminal({linkHandler:TERM_LINKS,cursorBlink:true,fontFamily:'"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',fontSize:13,lineHeight:1.2,theme:{background:'#141414',foreground:'#e0e0e0',cursor:'#ffffff',selectionBackground:'#264f78'}});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(el);
   const knd=kind||(isAgent(shell)?shell:'');
   const tab={id,cwd:dir,shell,title:title||nextTabName(dir,shell),customTitle:custom,el,term,fit,ws:null,status:'conn',unread:!!unread,working:false,live:false,idle:null,wt:null,cmdBuf:'',resume:resume||'',autoResume:(existingId&&!resume&&knd)?'__last__':'',kind:knd};

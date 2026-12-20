@@ -26,7 +26,7 @@ button{background:#3a3a3a;color:#ddd;border:1px solid #555;padding:5px 10px;curs
 .cbox{padding:8px;border-bottom:1px solid #333;display:flex;flex-direction:column;gap:6px}.cbox textarea{width:100%;display:block;background:#2b2b2b;color:#ddd;border:1px solid #444;padding:6px;font:13px system-ui,sans-serif;resize:vertical}.cbox button{width:100%;background:#0e639c;border-color:#0e639c;color:#fff;padding:6px}.cbox button:disabled{background:#333;border-color:#444;color:#777;cursor:default}
 .ctog{cursor:pointer;user-select:none}.ctog:hover{color:#fff}
 .empty{height:100%;display:flex;align-items:center;justify-content:center;color:#6b6b6b;font:14px system-ui,sans-serif;padding:24px;text-align:center}
-.vsc{float:right;font:400 12px system-ui,sans-serif;color:#4fc1ff;text-decoration:none;border:1px solid #3c5a70;border-radius:3px;padding:2px 8px}.vsc:hover{background:#0e639c;color:#fff}#vscbtn{background:#1b3a4b;color:#4fc1ff;border-color:#3c5a70}#vscbtn:hover:not(:disabled){background:#0e639c;color:#fff}#vscbtn:disabled{opacity:.35;background:#2b2b2b;color:#777;border-color:#444;cursor:default}
+.vsc{float:right;font:400 12px system-ui,sans-serif;color:#4fc1ff;text-decoration:none;border:1px solid #3c5a70;border-radius:3px;padding:2px 8px}.vsc:hover{background:#0e639c;color:#fff}
 #conbtn{background:#1d2b22;color:#73c991;border-color:#335c3e;font-weight:600}#conbtn:hover{background:#2b5437;color:#fff}.sbs tr[data-ln]{cursor:pointer}.sbs tr.ln-sel td{box-shadow:inset 0 1px 0 #0e639c,inset 0 -1px 0 #0e639c}.sbs tr.ln-sel td.n{background:#0e639c;color:#fff}
 .gbox{padding:8px;border-bottom:1px solid #333}.grow{display:flex;gap:6px}.grow button{flex:1;padding:6px 8px;display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:3px}.grow button:hover:not(:disabled){background:#484848}.grow svg{width:17px;height:17px;flex:none}.gout{margin:8px 0 0;padding:6px 8px;background:#161616;border:1px solid #333;border-radius:3px;max-height:120px;overflow:auto;white-space:pre-wrap;font:11px Consolas,monospace;color:#bbb}
 .cnt{background:#0e639c;color:#fff;border-radius:8px;padding:0 6px;margin-left:4px;font-size:11px}
@@ -48,7 +48,7 @@ svg{display:block}.row{display:flex;align-items:center;height:44px;cursor:pointe
 <div id="cur" style="padding:6px 10px;color:#888;word-break:break-all"></div><div id="dirs"></div></div>
 <div id="vsplit"></div>
 <div id="main"><header><button id="sidetog" onclick="toggleSide()" title="Show/hide folders">☰</button><input id="repo" placeholder="Repo path, e.g. C:\work\project" onkeydown="if(event.key=='Enter')openRepo(this.value)">
-<button onclick="openRepo(repo.value)">Open</button><button id="vscbtn" onclick="openVscRepo()" title="Open the selected file in VS Code" disabled>↗ VS Code</button>
+<button onclick="openRepo(repo.value)">Open</button>
 <button onclick="jump(-1)" title="Previous change (Shift+F7 / p)">▲</button><button onclick="jump(1)" title="Next change (F7 / n)">▼</button><button id="dmode" onclick="toggleDiffMode()" title="Switch between side-by-side and 1-file"></button><button id="conbtn" onclick="location.href='/'+(REPO?'?cwd='+encodeURIComponent(REPO):'')" title="Switch to the console view">&gt;_ Console</button></header>
 <div id="err"></div><div id="content"><div id="list"><div id="lchg"></div><div id="split"></div><div id="lgr"></div></div><div id="detail"><div class="empty">Select a file or commit</div></div></div></div>
 <script>
@@ -71,7 +71,7 @@ $('dirs').onclick=async e=>{const t=e.target.closest('.d');if(!t||!t.dataset.pat
  if(t.dataset.repo){openRepo(t.dataset.path);document.querySelectorAll('#dirs .sel').forEach(x=>x.classList.remove('sel'));t.classList.add('sel');return}
  $('root').value=t.dataset.path;loadRoot()};
  
-async function openRepo(p){ST={mode:'wip'};CURF=null;LAST_OUT='';LAST_F=null;syncVsc();REPO=p.trim();localStorage.lastRepo=REPO;$('repo').value=REPO;try{const s=await api('status',{repo:REPO});0}catch(e){}refresh()}
+async function openRepo(p){ST={mode:'wip'};CURF=null;LAST_OUT='';LAST_F=null;REPO=p.trim();localStorage.lastRepo=REPO;$('repo').value=REPO;try{const s=await api('status',{repo:REPO});0}catch(e){}refresh()}
 function tab(t){TAB=t;refresh()}
 // Auto-refresh: every 3 s while the git view is visible, reload the changes when the work tree
 // changed and the graph when a ref moved. Waits while you type (commit message) or an op runs.
@@ -143,12 +143,12 @@ function showWip(){ST={mode:'wip'};const S=[],U=[];WT.files.forEach((f,i)=>{if(f
  `<div class="sh ns">Changes (${U.length}) <span style="text-transform:none;font-weight:400;color:#888">\u00b7 ${esc(WT.branch)}</span> <span class="act" data-act="stageall">+ all</span></div><div class="drop" data-zone="u">${U.join('')||'<div class="ph">No local changes</div>'}</div>`}
 async function mut(name,p){const r=await fetch('/api/'+name,{method:'POST',headers:{'X-GV':'1','Content-Type':'application/json'},body:JSON.stringify(Object.assign({repo:REPO},p))});const j=await r.json();if(j.error){$('err').textContent=j.error;return false}return true}
 async function doAct(act,file){const m={stage:['stage',{file}],unstage:['unstage',{file}],stageall:['stage',{file:'.'}],unstageall:['unstage',{file:'.'}]}[act];
- if(await mut(m[0],m[1])){const y=$('lchg').scrollTop;await changes();$('lchg').scrollTop=y;CURF=null;LAST_OUT='';LAST_F=null;syncVsc();$('detail').innerHTML='<div class="empty">Select a file or commit</div>'}}
+ if(await mut(m[0],m[1])){const y=$('lchg').scrollTop;await changes();$('lchg').scrollTop=y;CURF=null;LAST_OUT='';LAST_F=null;$('detail').innerHTML='<div class="empty">Select a file or commit</div>'}}
 async function gitOp(op){GBUSY=op;GOUT='git '+op+' …';showWip();let r;try{const x=await fetch('/api/gitop',{method:'POST',headers:{'X-GV':'1','Content-Type':'application/json'},body:JSON.stringify({repo:REPO,op})});r=await x.json()}catch(e){r={ok:false,output:e.message}}
  GBUSY='';GOUT=(r.ok?'✓ ':'✗ ')+(r.cmd||'')+'\n'+(r.output||r.error||'');await refresh()}
 const L2=$('lchg');
 async function doCommit(){const m=$('cmsg').value.trim();if(!m){$('err').textContent='Commit message is missing';$('cmsg').focus();return}
- if(await mut('commit',{message:m})){MSG='';CURF=null;LAST_OUT='';LAST_F=null;syncVsc();$('detail').innerHTML='<div class="empty">✓ Commit created</div>';await refresh()}}
+ if(await mut('commit',{message:m})){MSG='';CURF=null;LAST_OUT='';LAST_F=null;$('detail').innerHTML='<div class="empty">✓ Commit created</div>';await refresh()}}
 L2.addEventListener('input',e=>{if(e.target.id=='cmsg')MSG=e.target.value});
 L2.addEventListener('keydown',e=>{if(e.target.id=='cmsg'&&e.key=='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();doCommit()}});
 L2.addEventListener('dragstart',e=>{const f=e.target.closest('.f');if(!f||ST.mode!='wip')return;e.dataTransfer.setData('text/plain',JSON.stringify({file:WT.files[+f.dataset.i].file,from:f.dataset.a}))});
@@ -172,11 +172,8 @@ function renderDiff(out,wf,cfile=''){
  // wip: the changed file; commit view: the file as it is in the working tree now
  const vf=wf?(wf.x=='D'||wf.y=='D'?'':wf.file):cfile;
  if(wf&&vf){CURF=vf;CURLN=ln}
- if(vf){const fh=d.querySelector('.fh');if(fh)fh.insertAdjacentHTML('beforeend',`<a class="vsc" href="${vsUrl(vf,ln)}" data-file="${esc(vf)}" data-ln="${ln}" title="Open in VS Code (line ${ln})">↗ VS Code :${ln}</a>`)}
- syncVsc()}
+ if(vf){const fh=d.querySelector('.fh');if(fh)fh.insertAdjacentHTML('beforeend',`<a class="vsc" href="${vsUrl(vf,ln)}" data-file="${esc(vf)}" data-ln="${ln}" title="Open in VS Code (line ${ln})">↗ VS Code :${ln}</a>`)}}
 let CURF=null,CURLN=1;
-function syncVsc(){$('vscbtn').disabled=!(ST.mode=='wip'&&CURF)}
-function openVscRepo(){if(ST.mode=='wip'&&CURF)openVsc(CURF,CURLN)}
 // Ask the server to open VS Code (works in the desktop app too); the vscode:// link is the fallback.
 async function openVsc(file,ln){try{await mut('openeditor',{path:REPO+'/'+file,line:ln})}catch{location.href=vsUrl(file,ln)}}
 function vsUrl(file,ln){return 'vscode://file/'+encodeURI((REPO+'/'+file).replace(/\\/g,'/'))+':'+ln}

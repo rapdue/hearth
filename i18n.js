@@ -106,7 +106,6 @@
     'Load': 'Laden',
     'Repo path, e.g. C:\\work\\project': 'Repo-Pfad, z.B. C:\\work\\projekt',
     'Open': 'Öffnen',
-    'Open the selected file in VS Code': 'Gewählte Datei in VS Code öffnen',
     'Previous change (Shift+F7 / p)': 'Vorherige Änderung (Shift+F7 / p)',
     'Next change (F7 / n)': 'Nächste Änderung (F7 / n)',
     'Switch between side-by-side and 1-file': 'Zwischen Side-by-side und 1-File umschalten',
