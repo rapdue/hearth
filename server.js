@@ -58,7 +58,7 @@ function git(cwd, args) {
 // The UI: a single-page app built from web/ (npm run web:build) into web/build. Its pages are
 // routes of the app; files under /_app/immutable/ have content hashes in their names.
 const WEB = path.join(__dirname, 'web', 'build');
-const WEB_ROUTES = ['/analytics'];
+const WEB_ROUTES = ['/analytics', '/git'];
 const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 function sendWeb(res, rel) {
   const file = path.resolve(WEB, '.' + rel);
