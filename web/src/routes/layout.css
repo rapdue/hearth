@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Hearth is dark only. The shadcn tokens below are mapped to Hearth's colours, and the extra
+   tokens (accent, ok, warn, err, panel, line, field …) are used by Hearth's own components. */
+:root {
+	--radius: 0.5rem;
+	--background: #141414;
+	--foreground: #dddddd;
+	--card: #1f1f1f;
+	--card-foreground: #e0e0e0;
+	--popover: #252526;
+	--popover-foreground: #e0e0e0;
+	--primary: #0e639c;
+	--primary-foreground: #ffffff;
+	--secondary: #2b2b2b;
+	--secondary-foreground: #dddddd;
+	--muted: #262626;
+	--muted-foreground: #888888;
+	--accent: #333333;
+	--accent-foreground: #ffffff;
+	--destructive: #f14c4c;
+	--border: #353535;
+	--input: #3a3a3a;
+	--ring: #0e639c;
+}
+
+@theme inline {
+	--font-sans: system-ui, sans-serif;
+	--font-mono: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+}
+
+@theme {
+	/* Hearth's palette */
+	--color-link: #4fc1ff;
+	--color-link-bg: #1b3a4b;
+	--color-link-border: #3c5a70;
+	--color-blue: #0e639c;
+	--color-blue-hover: #1177bb;
+	--color-ok: #73c991;
+	--color-warn: #e2c08d;
+	--color-warn-text: #f0c674;
+	--color-err: #f14c4c;
+	--color-repo: #f4b942;
+	--color-panel: #181818;
+	--color-panel-2: #1e1e1e;
+	--color-panel-3: #1b1b1b;
+	--color-line: #2b2b2b;
+	--color-line-2: #333333;
+	--color-field: #232323;
+	--color-hover: #262626;
+	--color-hover-2: #2a2a2a;
+	--color-sel: #2b2d30;
+	--color-dim: #777777;
+	--color-dim-2: #666666;
+	--color-flame: #f97316;
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+	html,
+	body {
+		@apply h-full overflow-hidden;
+	}
+	body {
+		@apply bg-background text-foreground m-0 text-[13px];
+		color-scheme: dark;
+	}
+	button {
+		cursor: pointer;
+	}
+}

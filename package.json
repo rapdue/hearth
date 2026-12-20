@@ -27,10 +27,13 @@
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "start": "node server.js",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web ci && npm --prefix web run build",
+    "web:check": "npm --prefix web run check",
     "app": "electron .",
     "app:server": "electron . --server",
-    "dist": "electron-builder --win",
-    "dist:linux": "electron-builder --linux"
+    "dist": "npm run web:build && electron-builder --win",
+    "dist:linux": "npm run web:build && electron-builder --linux"
   },
   "type": "commonjs",
   "engines": {

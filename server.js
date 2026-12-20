@@ -55,13 +55,30 @@ function git(cwd, args) {
   });
 }
 
+// The UI: a single-page app built from web/ (npm run web:build) into web/build. Its pages are
+// routes of the app; files under /_app/immutable/ have content hashes in their names.
+const WEB = path.join(__dirname, 'web', 'build');
+const WEB_ROUTES = ['/analytics'];
+const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
+function sendWeb(res, rel) {
+  const file = path.resolve(WEB, '.' + rel);
+  if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
+  const ext = path.extname(file).toLowerCase(), text = /^(\.js|\.css|\.html|\.svg|\.json|\.txt)$/.test(ext);
+  res.writeHead(200, {
+    'Content-Type': (MIME[ext] || 'application/octet-stream') + (text ? '; charset=utf-8' : ''),
+    'Cache-Control': rel.startsWith('/_app/immutable/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+  });
+  res.end(fs.readFileSync(file));
+  return true;
+}
+
 function send(res, code, body, type = 'application/json') {
   res.writeHead(code, { 'Content-Type': type + '; charset=utf-8' });
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
 const api = {
-  settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: DEFAULT_SHELL, server: SERVER_ID, app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
+  settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: DEFAULT_SHELL, server: SERVER_ID, version: VERSION, app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
   savesettings(p) { return getStore().saveSettings(p); },
   // Desktop app only (its server has a token): open or close browser access.
   async browseraccess(p) {
@@ -189,7 +206,7 @@ const api = {
       push: ['push'],
     };
     let args = ops[q.op];
-    if (!args) throw new Error('unbekannte Operation');
+    if (!args) throw new Error('Unknown operation');
     if (q.op === 'push') {
       let hasUp = true;
       try { await git(q.repo, ['rev-parse', '--abbrev-ref', '@{u}']); } catch { hasUp = false; }
@@ -638,6 +655,10 @@ const handler = async (req, res) => {
       send(res, 200, await fn(params));
     }
     catch (e) { send(res, 500, { error: e.message }); }
+  } else if (WEB_ROUTES.includes(url.pathname)) {
+    if (!sendWeb(res, '/index.html')) send(res, 500, { error: 'The UI is not built: run npm run web:build' });
+  } else if (url.pathname.startsWith('/_app/') || url.pathname === '/favicon.svg' || url.pathname === '/robots.txt') {
+    if (!sendWeb(res, url.pathname)) send(res, 404, { error: 'not found' });
   } else if (['/', '/folders', '/history', '/settings'].includes(url.pathname)) {
     send(res, 200, fs.readFileSync(path.join(__dirname, 'console.html'), 'utf8').replaceAll('__HEARTH_VERSION__', VERSION), 'text/html');
   } else if (url.pathname === '/git') {
