@@ -1,0 +1,20 @@
+# Hearth in a container, for the browser: http://localhost:4455
+#   HEARTH_ROOT=C:/code docker compose up -d     (or put HEARTH_ROOT in a .env file next to this one)
+# The container sees only HEARTH_ROOT (as /work). Hearth can run commands in it and has no login:
+# the port is published on 127.0.0.1 only. Behind a reverse proxy, see compose.traefik.yaml.
+services:
+  hearth:
+    build: .
+    container_name: hearth
+    restart: unless-stopped
+    environment:
+      - HOST=0.0.0.0
+      - PORT=4455
+    ports:
+      - 127.0.0.1:4455:4455
+    volumes:
+      - ${HEARTH_ROOT:?set HEARTH_ROOT to the folder Hearth should see}:/work
+      - hearth-data:/data
+
+volumes:
+  hearth-data:

@@ -1,0 +1,106 @@
+# Hearth
+
+Run many terminals and AI coding CLIs side by side, grouped by project, with a git view next to them.
+Use it in the browser or as a desktop app.
+
+![Hearth: terminals grouped by project, the new-console menu, the git view and the file view](docs/hearth.gif)
+
+Hearth is for people who keep several AI agents and shells busy in several repositories at once.
+Every folder gets a section in the sidebar; every console in it keeps running when you close the
+browser tab, and comes back after a restart.
+
+## Features
+
+- **Consoles per project.** PowerShell, cmd, Git Bash, WSL, bash, zsh or fish, and the AI CLIs
+  [Claude Code](https://github.com/anthropics/claude-code), Antigravity (`agy`),
+  [GitHub Copilot CLI](https://github.com/github/copilot-cli), [OpenAI Codex](https://github.com/openai/codex)
+  and [OpenCode](https://github.com/sst/opencode). Only installed ones are offered.
+- **Status at a glance.** Each tab shows whether it is working, waiting for you or done, with
+  optional desktop notifications. Running time is counted per tool and per section; the
+  analytics page also reads the local logs of the AI CLIs (turns, tokens, models).
+- **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
+  CLIs resume their last session. Old sessions can be reopened from the history.
+- **Sections.** Labels with colors, renaming, fixed / A–Z / last-finished order, collapse all.
+- **Git view.** Graph of all branches, staging, commit, push/pull, diffs inline or side by side.
+- **Folder view.** Browse folders; repositories show their changes, compose projects their
+  Podman or Docker containers.
+- **File view.** All files of a section with a preview; open files or folders in VS Code or the
+  file manager.
+- **One place for state.** Settings, sections and labels live in a small SQLite database that the
+  browser and the desktop app share.
+- English and German UI. Windows and Linux (macOS untested).
+
+## Install
+
+### Desktop app (Windows)
+
+Download `Hearth-Setup-<version>.exe` from [Releases](https://github.com/rapdue/hearth/releases)
+and install it (per user, no admin rights). A portable `.exe` is there too.
+
+- The app's own server listens on a random port that only its window can use.
+- **Browser access** is off until you switch it on in Settings (port 4455 by default); it then
+  opens again at every start. The tray menu switches it too.
+- Closing the window asks whether Hearth should keep running in the tray (with "remember").
+
+The installers are not code-signed yet, so Windows SmartScreen asks once before running them.
+
+### Browser, from source
+
+Needs [Node.js](https://nodejs.org) 22.13 or newer (24 recommended) and git.
+
+```sh
+git clone https://github.com/rapdue/hearth.git
+cd hearth
+npm install
+npm start            # http://localhost:4455
+```
+
+On Windows, `.\start.ps1` does the same and opens the browser.
+
+### Docker / Podman
+
+```sh
+HEARTH_ROOT=/path/to/your/code docker compose up -d     # http://localhost:4455
+```
+
+The container sees only `HEARTH_ROOT` (as `/work`). Behind a Traefik reverse proxy, add
+[`compose.traefik.yaml`](compose.traefik.yaml).
+
+## Security
+
+Hearth runs commands on your machine and has **no login**. It listens on `127.0.0.1` only and
+answers only the host names `localhost`, `127.0.0.1` and `[::1]` (plus `HEARTH_HOSTS`), which
+blocks pages of other sites, including DNS rebinding. Do not publish it on a network or the
+internet. Found a problem? See [SECURITY.md](SECURITY.md).
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `4455` | Port of the browser server |
+| `HOST` | `127.0.0.1` | Address it listens on |
+| `HEARTH_ID` | `hearth` | Id of the server: names its list of open tabs. Only one server per id runs. The desktop app uses `hearth` too, so it shares the tabs of `npm start`; start a second server with another id (`.\start.ps1 -Id dev`). |
+| `HEARTH_DATA` | see below | Folder of the database |
+| `HEARTH_HOSTS` | | Extra host names to answer, comma separated (`.lan` allows all subdomains) |
+| `HEARTH_PORT` | random | Desktop app: fixed port of its own server |
+| `HEARTH_STANDALONE` | | Desktop app: `1` never connects to a running `npm start` server |
+
+The database `hearth.db` lives in `%APPDATA%\hearth` (Windows), `~/Library/Application Support/hearth`
+(macOS) or `~/.config/hearth` (Linux).
+
+## Development
+
+```sh
+npm test             # unit tests (node:test)
+npm run app          # desktop app from source
+npm run dist         # Windows installer and portable exe in dist/
+npm run dist:linux   # AppImage and .deb (run on Linux)
+```
+
+The server is plain Node (`server.js`, no build step); the pages (`console.html`, `index.html`)
+are read on every request, so a browser reload shows changes. `pty-sessions.js` keeps the
+terminals, `store.js` the database, `electron/main.js` is the desktop shell.
+
+## License
+
+[MIT](LICENSE). Bundled libraries: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

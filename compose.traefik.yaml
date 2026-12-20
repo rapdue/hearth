@@ -1,0 +1,24 @@
+# Optional: Hearth behind a Traefik reverse proxy on a local name, over HTTP and HTTPS.
+#   HEARTH_HOST=hearth.localhost HEARTH_ROOT=C:/code docker compose -f compose.yaml -f compose.traefik.yaml up -d
+# Expects a running Traefik with entrypoints web and websecure on the external network
+# traefik-proxy. HEARTH_HOSTS lets Hearth answer that name (it refuses unknown Host names).
+# Keep the name local: Hearth has no login.
+services:
+  hearth:
+    environment:
+      - HEARTH_HOSTS=${HEARTH_HOST:?set HEARTH_HOST to the name Traefik routes}
+    networks:
+      - traefik-proxy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-proxy
+      - traefik.http.routers.hearth.rule=Host(`${HEARTH_HOST}`)
+      - traefik.http.routers.hearth.entrypoints=web
+      - traefik.http.routers.hearth-secure.rule=Host(`${HEARTH_HOST}`)
+      - traefik.http.routers.hearth-secure.entrypoints=websecure
+      - traefik.http.routers.hearth-secure.tls=true
+      - traefik.http.services.hearth.loadbalancer.server.port=4455
+
+networks:
+  traefik-proxy:
+    external: true

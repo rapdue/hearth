@@ -1,0 +1,194 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createPtySessions } = require('../pty-sessions');
+const { createFakePty, createListener } = require('./fake-pty');
+
+function setup() {
+  const pty = createFakePty();
+  const sessions = createPtySessions({ spawn: pty.spawn, exists: () => true, homedir: () => '/home' });
+  return { pty, sessions };
+}
+const opts = (o = {}) => ({ id: 't1', cwd: '/work', shell: 'pwsh', cols: 100, rows: 30, ...o });
+
+test('fresh attach: init{fresh:true}, then pty data is forwarded', () => {
+  const { pty, sessions } = setup();
+  const l = createListener();
+  sessions.attach(opts(), l);
+  pty.spawned[0].emitData('hello');
+  assert.deepEqual(l.events, [
+    { type: 'init', cols: 100, rows: 30, fresh: true },
+    { type: 'data', data: 'hello' },
+  ]);
+});
+
+test('re-attach: init{fresh:false} with stored size, then replay of buffered output', () => {
+  const { pty, sessions } = setup();
+  const l1 = createListener();
+  const h1 = sessions.attach(opts(), l1);
+  pty.spawned[0].emitData('abc');
+  h1.detach();
+  const l2 = createListener();
+  sessions.attach(opts({ cols: 100, rows: 30 }), l2);
+  assert.equal(pty.spawned.length, 1);
+  assert.deepEqual(l2.events, [
+    { type: 'init', cols: 100, rows: 30, fresh: false },
+    { type: 'data', data: 'abc' },
+  ]);
+  pty.spawned[0].emitData('def');
+  assert.deepEqual(l2.events.at(-1), { type: 'data', data: 'def' });
+  assert.equal(l1.events.length, 2, 'detached listener gets nothing more');
+});
+
+test('resize guard: ignores tiny or unchanged sizes, applies valid changes', () => {
+  const { pty, sessions } = setup();
+  const h = sessions.attach(opts(), createListener());
+  const term = pty.spawned[0];
+  h.resize(25, 30); h.resize(80, 5); h.resize(100, 30);
+  assert.deepEqual(term.resizes, []);
+  h.resize(120, 40);
+  assert.deepEqual(term.resizes, [[120, 40]]);
+  h.resize(120, 40);
+  assert.equal(term.resizes.length, 1);
+});
+
+test('re-attach applies a valid new size, ignores an invalid one', () => {
+  const { pty, sessions } = setup();
+  sessions.attach(opts(), createListener()).detach();
+  const l = createListener();
+  sessions.attach(opts({ cols: 20, rows: 5 }), l);
+  assert.deepEqual(pty.spawned[0].resizes, []);
+  sessions.attach(opts({ cols: 140, rows: 50 }), createListener());
+  assert.deepEqual(pty.spawned[0].resizes, [[140, 50]]);
+});
+
+test('restart kills the old pty and spawns a fresh one', () => {
+  const { pty, sessions } = setup();
+  sessions.attach(opts(), createListener());
+  const l = createListener();
+  sessions.attach(opts({ restart: true }), l);
+  assert.equal(pty.spawned.length, 2);
+  assert.equal(pty.spawned[0].killed, true);
+  assert.equal(l.events[0].fresh, true);
+});
+
+test('detach without id kills the pty; with id keeps it alive', () => {
+  const { pty, sessions } = setup();
+  sessions.attach(opts({ id: '' }), createListener()).detach();
+  assert.equal(pty.spawned[0].killed, true);
+  sessions.attach(opts({ id: 'keep' }), createListener()).detach();
+  assert.equal(pty.spawned[1].killed, false);
+});
+
+test('scrollback buffer is trimmed from 120k to 100k chars', () => {
+  const { pty, sessions } = setup();
+  sessions.attach(opts(), createListener()).detach();
+  pty.spawned[0].emitData('a'.repeat(100000));
+  pty.spawned[0].emitData('b'.repeat(20001));
+  const l = createListener();
+  sessions.attach(opts(), l);
+  const replay = l.events.find(e => e.type === 'data').data;
+  assert.equal(replay.length, 100000);
+  assert.ok(replay.endsWith('b'.repeat(20001)));
+});
+
+test('kill(id) kills the pty and forgets the session', () => {
+  const { pty, sessions } = setup();
+  sessions.attach(opts(), createListener()).detach();
+  sessions.kill('t1');
+  assert.equal(pty.spawned[0].killed, true);
+  sessions.attach(opts(), createListener());
+  assert.equal(pty.spawned.length, 2);
+  sessions.kill('nope'); // unknown id is a no-op
+});
+
+test('exit event reaches the attached listener and frees the id', () => {
+  const { pty, sessions } = setup();
+  const l = createListener();
+  sessions.attach(opts(), l);
+  pty.spawned[0].emitExit(3);
+  assert.deepEqual(l.events.at(-1), { type: 'exit', code: 3 });
+  sessions.attach(opts(), createListener());
+  assert.equal(pty.spawned.length, 2);
+});
+
+test('late exit of a restarted pty does not evict the new session', () => {
+  const { pty, sessions } = setup();
+  sessions.attach(opts(), createListener());
+  sessions.attach(opts({ restart: true }), createListener());
+  pty.spawned[0].emitExit(0); // old pty reports its exit after restart
+  sessions.attach(opts(), createListener());
+  assert.equal(pty.spawned.length, 2, 'must re-attach to the new session, not spawn a third');
+});
+
+test('spawn uses cwd when it exists, else the home directory', () => {
+  const pty = createFakePty();
+  const sessions = createPtySessions({ spawn: pty.spawn, exists: p => p === '/work', homedir: () => '/home' });
+  sessions.attach(opts({ id: 'a', cwd: '/work' }), createListener());
+  sessions.attach(opts({ id: 'b', cwd: '/missing' }), createListener());
+  assert.equal(pty.spawned[0].opts.cwd, '/work');
+  assert.equal(pty.spawned[1].opts.cwd, '/home');
+});
+
+test('re-attach with a new size: init and replay at the old size, then a resize event with the size the pty now has', () => {
+  const { pty, sessions } = setup();
+  const l1 = createListener();
+  sessions.attach(opts({ cols: 118, rows: 30 }), l1).detach();
+  pty.spawned[0].emitData('old');
+  const l2 = createListener();
+  sessions.attach(opts({ cols: 65, rows: 30 }), l2);
+  assert.deepEqual(pty.spawned[0].resizes, [[65, 30]]);
+  assert.deepEqual(l2.events, [
+    { type: 'init', cols: 118, rows: 30, fresh: false },
+    { type: 'data', data: 'old' },
+    { type: 'resize', cols: 65, rows: 30 },
+  ]);
+});
+
+test('re-attach with an unchanged or invalid size sends no resize event', () => {
+  const { sessions } = setup();
+  sessions.attach(opts(), createListener()).detach();
+  const l = createListener();
+  sessions.attach(opts({ cols: 20, rows: 5 }), l);
+  assert.ok(!l.events.some(e => e.type === 'resize'));
+});
+
+// Several windows on one tab (desktop app and browser on the same server).
+test('two attached windows both get output; detaching one keeps the other live', () => {
+  const { pty, sessions } = setup();
+  const a = createListener(), b = createListener();
+  const ha = sessions.attach(opts(), a);
+  sessions.attach(opts(), b);
+  pty.spawned[0].emitData('x');
+  assert.deepEqual(a.events.at(-1), { type: 'data', data: 'x' });
+  assert.deepEqual(b.events.at(-1), { type: 'data', data: 'x' });
+  ha.detach();
+  pty.spawned[0].emitData('y');
+  assert.deepEqual(b.events.at(-1), { type: 'data', data: 'y' });
+  assert.notDeepEqual(a.events.at(-1), { type: 'data', data: 'y' });
+  assert.equal(pty.spawned[0].killed, false);
+});
+
+test('exit reaches every attached window', () => {
+  const { pty, sessions } = setup();
+  const a = createListener(), b = createListener();
+  sessions.attach(opts(), a);
+  sessions.attach(opts(), b);
+  pty.spawned[0].emitExit(0);
+  assert.deepEqual(a.events.at(-1), { type: 'exit', code: 0 });
+  assert.deepEqual(b.events.at(-1), { type: 'exit', code: 0 });
+});
+
+test('a size change by one window is announced to the other windows', () => {
+  const { pty, sessions } = setup();
+  const a = createListener(), b = createListener();
+  const ha = sessions.attach(opts(), a);
+  sessions.attach(opts(), b);
+  ha.resize(140, 40);
+  assert.deepEqual(pty.spawned[0].resizes, [[140, 40]]);
+  assert.deepEqual(b.events.at(-1), { type: 'resize', cols: 140, rows: 40 });
+  assert.ok(!a.events.some(e => e.type === 'resize'), 'the window that resized already has that size');
+  const c = createListener();
+  sessions.attach(opts({ cols: 90, rows: 30 }), c);
+  assert.deepEqual(a.events.at(-1), { type: 'resize', cols: 90, rows: 30 });
+  assert.deepEqual(b.events.at(-1), { type: 'resize', cols: 90, rows: 30 });
+});

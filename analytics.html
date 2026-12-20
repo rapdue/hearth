@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Analytics – Hearth</title><script src="/settings-sync.js"></script><script src="/i18n.js"></script><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234fc1ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16'/><path d='M7 16v-4'/><path d='M12 16V7'/><path d='M17 16v-7'/></svg>">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#141414;color:#ddd;font:13px system-ui,sans-serif}
+header{padding:10px 16px;background:#1e1e1e;border-bottom:1px solid #333;display:flex;gap:8px;align-items:center;position:sticky;top:0;z-index:10;flex-wrap:wrap}
+header h1{margin:0 auto 0 6px;font-size:15px;font-weight:600;color:#eee;display:flex;align-items:center;gap:8px}.hico{width:18px;height:18px}
+.hback{display:flex;align-items:center;gap:2px;color:#8a8a8a;text-decoration:none;font-size:12.5px;padding:4px 8px 4px 2px;border-radius:4px;border-right:1px solid #333;margin-right:4px}.hback:hover{color:#4fc1ff}.hback svg{width:15px;height:15px}
+a.nav,button{background:#2b2b2b;color:#ddd;border:1px solid #444;border-radius:4px;padding:5px 10px;font:12px system-ui,sans-serif;text-decoration:none;cursor:pointer}
+a.nav:hover,button:hover{background:#3a3a3a;color:#fff}a.nav.pri{color:#4fc1ff;border-color:#3c5a70}a.nav.pri:hover{background:#0e639c;color:#fff}
+main{max-width:1180px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{background:#1f1f1f;border:1px solid #333;color:#bbb;border-radius:16px;padding:5px 12px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.pill:hover{background:#2a2a2a;color:#fff}.pill.act{background:#263849;border-color:#4fc1ff;color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.kpi{background:#1b1b1b;border:1px solid #2b2b2b;border-radius:8px;padding:12px 14px}
+.kpi .kl{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.05em}
+.kpi .kv{font:700 22px Consolas,monospace;color:#f0f0f0;margin-top:4px}
+.kpi .ks{font-size:11px;color:#777;margin-top:3px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
+.card{background:#1b1b1b;border:1px solid #2b2b2b;border-radius:8px;padding:14px 16px}
+.card h2{margin:0 0 12px;font-size:13px;font-weight:600;color:#ccc;display:flex;align-items:center;justify-content:space-between}
+.card h2 span{font-size:11px;color:#777;font-weight:400}
+.brow{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px}
+.blab{width:155px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ccc;display:flex;align-items:center;gap:6px;flex:none}
+.bdot{width:8px;height:8px;border-radius:50%;flex:none}
+.btrk{flex:1;height:10px;background:#262626;border-radius:5px;overflow:hidden;min-width:60px}
+.bfill{height:100%;border-radius:5px;transition:width .25s}
+.bval{min-width:95px;text-align:right;font:11.5px Consolas,monospace;color:#aaa;white-space:nowrap;flex:none}
+.chart{display:flex;align-items:flex-end;gap:4px;height:150px;padding-top:16px;border-bottom:1px solid #2c2c2c}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;min-width:0}
+.stack{width:100%;max-width:26px;display:flex;flex-direction:column-reverse;border-radius:3px 3px 0 0;overflow:hidden;min-height:2px}
+.seg{width:100%}
+.clab{font:10px Consolas,monospace;color:#777;margin-top:5px;white-space:nowrap}
+.hchart{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;align-items:end;height:90px;padding-top:10px;border-bottom:1px solid #2c2c2c}
+.hbar{background:#4fc1ff;border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
+.hlabs{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;font:9.5px Consolas,monospace;color:#666;text-align:center;margin-top:4px}
+.empty{color:#666;font-size:12px;padding:12px 0}
+</style></head><body>
+<header>
+  <a class="hback" href="/" title="Back to Hearth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Hearth</a>
+  <h1><svg class="hico" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#4fc1ff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16'/><path d='M7 16v-4'/><path d='M12 16V7'/><path d='M17 16v-7'/></svg>AI &amp; Console Analytics</h1>
+  <button onclick="loadAll()">⟳ Refresh</button>
+</header>
+<main>
+  <div class="pills" id="pills"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="card"><h2>Turns / prompts per CLI <span>last 14 days (local logs)</span></h2><div id="turnbars"></div></div>
+    <div class="card"><h2>AI CLI running time <span>Browser-Timer</span></h2><div id="rtbars"></div></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Activity per day <span>Turns (14 days)</span></h2><div class="chart" id="daychart"></div></div>
+    <div class="card"><h2>Models <span>last 14 days</span></h2><div id="modbars"></div></div>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>Top projects <span>by turns (14 days)</span></h2><div id="projbars"></div></div>
+    <div class="card"><h2>Activity by hour <span>0–23 h (14 days)</span></h2><div class="hchart" id="hchart"></div><div class="hlabs" id="hlabs"></div></div>
+  </div>
+  <div class="card"><h2>Running time per section <span>30 days (today in brackets)</span></h2><div id="secbars"></div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const fmtTok=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':''+(n||0);
+const fmtDur=s=>{if(!s)return'0s';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return h?`${h}h ${m}m`:m?`${m}m ${r}s`:`${r}s`};
+const PROVS=[['claude','Claude','#d97757'],['agy','Antigravity (agy)','#1a73e8'],['copilot','GitHub Copilot','#6e40c9'],['codex','OpenAI Codex','#10a37f'],['opencode','OpenCode','#db2777']];
+const ALL_PROVS=[...PROVS,['shell','Shell','#888']];
+const COLOR=Object.fromEntries(ALL_PROVS.map(([k,,c])=>[k,c]));
+
+let DATA=null,FILT='all',RT=null; // RT: running time from the server {today:{day,sec}, hist:{day:{kind:sec}}}
+
+function readRunningTime(){
+  let today,hist={};
+  if(RT){today=RT.today.day;hist=RT.hist}
+  else{ // server without store: what this browser counted before
+    today=new Date().toISOString().slice(0,10);
+    try{hist=JSON.parse(localStorage.consoleAiHist||'{}')}catch{}
+    try{const cur=JSON.parse(localStorage.consoleAiTime||'{}');if(cur.day&&cur.sec)hist[cur.day]=cur.sec}catch{}
+  }
+  const tod=hist[today]||{};
+  const tot=Object.fromEntries(ALL_PROVS.map(([k])=>[k,0]));
+  for(const d of Object.values(hist))for(const k of Object.keys(tot))tot[k]+=(d[k]||0);
+  return {tod,tot,todSum:Object.values(tod).reduce((a,b)=>a+(b||0),0),totSum:Object.values(tot).reduce((a,b)=>a+b,0),days:Object.keys(hist).length};
+}
+
+function renderBars(el,rows,maxVal,fmt){
+  if(!rows.length){el.innerHTML='<div class="empty">No data yet</div>';return}
+  const m=Math.max(1,maxVal);
+  el.innerHTML=rows.map(r=>`<div class="brow" title="${esc(r.tip||r.label)}"><div class="blab">${r.color?`<span class="bdot" style="background:${r.color}"></span>`:''}<span>${esc(r.label)}</span></div><div class="btrk"><div class="bfill" style="width:${Math.round(r.val/m*100)}%;background:${r.color||'#4fc1ff'}"></div></div><div class="bval">${fmt(r.val)}${r.sub?` <span style="color:#666">${r.sub}</span>`:''}</div></div>`).join('');
+}
+
+function renderView(){
+  const rt=readRunningTime();
+  const ps=DATA?.providers||{};
+  const activeKeys=FILT==='all'?PROVS.map(p=>p[0]):[FILT];
+
+  $('pills').innerHTML=[['all','All',null],...PROVS].map(([k,l,c])=>`<button class="pill${FILT===k?' act':''}" onclick="FILT='${k}';renderView()">${c?`<span class="bdot" style="background:${c}"></span>`:''}${esc(l)}</button>`).join('');
+
+  let totTurns=0,totOut=0,totIn=0,totCache=0;
+  const byModel={},byProj={},byHour=Array(24).fill(0);
+  for(const k of activeKeys){
+    const p=ps[k];if(!p)continue;
+    totTurns+=p.turns||0;totOut+=p.out||0;totIn+=p.inp||0;totCache+=p.cache||0;
+    for(const [m,v] of Object.entries(p.byModel||{})){const g=byModel[m]||(byModel[m]={turns:0,out:0,color:COLOR[k]});g.turns+=v.turns;g.out+=v.out}
+    for(const [pr,v] of Object.entries(p.byProj||{})){const g=byProj[pr]||(byProj[pr]={turns:0,out:0});g.turns+=v.turns;g.out+=v.out}
+    (p.byHour||[]).forEach((v,h)=>byHour[h]+=v);
+  }
+
+  const topCli=PROVS.slice().sort((a,b)=>(ps[b[0]]?.turns||0)-(ps[a[0]]?.turns||0))[0];
+  $('kpis').innerHTML=[
+    {l:'Turns / Prompts (14d)',v:''+totTurns,s:FILT==='all'?'All AI CLIs combined':FILT},
+    {l:'Output-Tokens (14d)',v:fmtTok(totOut),s:`Cache: ${fmtTok(totCache)} · Input: ${fmtTok(totIn)}`},
+    {l:'Running time today',v:fmtDur(rt.todSum),s:`Total (${rt.days||1}d): ${fmtDur(rt.totSum)}`},
+    {l:'Most used CLI (14d)',v:(ps[topCli[0]]?.turns)?topCli[1].split(' ')[0]:'–',s:(ps[topCli[0]]?.turns)?`${ps[topCli[0]].turns} Turns`:'no data yet'},
+  ].map(k=>`<div class="kpi"><div class="kl">${k.l}</div><div class="kv">${esc(k.v)}</div><div class="ks">${esc(k.s)}</div></div>`).join('');
+
+  const turnRows=PROVS.map(([k,label,color])=>({label,color,val:ps[k]?.turns||0,sub:ps[k]?.out?`(${fmtTok(ps[k].out)})`:'',tip:`${label}: ${ps[k]?.turns||0} Turns, ${fmtTok(ps[k]?.out||0)} Output-Tokens`})).sort((a,b)=>b.val-a.val);
+  renderBars($('turnbars'),turnRows,Math.max(...turnRows.map(r=>r.val)),v=>v+' Turns');
+
+  const rtRows=ALL_PROVS.map(([k,label,color])=>({label,color,val:rt.tot[k]||0,sub:rt.tod[k]&&rt.tod[k]!==rt.tot[k]?`(${fmtDur(rt.tod[k])})`:'',tip:`${label}: total ${fmtDur(rt.tot[k]||0)}, today ${fmtDur(rt.tod[k]||0)}`})).sort((a,b)=>b.val-a.val);
+  renderBars($('rtbars'),rtRows,Math.max(...rtRows.map(r=>r.val)),fmtDur);
+
+  const mods=Object.entries(byModel).sort((a,b)=>(b[1].turns||b[1].out)-(a[1].turns||a[1].out)).slice(0,10).map(([k,v])=>({label:k,val:v.turns||v.out,color:v.color||'#4fc1ff',tip:`${k}: ${v.turns} Turns, ${fmtTok(v.out)} out`}));
+  renderBars($('modbars'),mods,Math.max(1,...mods.map(x=>x.val)),v=>v+'');
+
+  const projs=Object.entries(byProj).sort((a,b)=>b[1].turns-a[1].turns).slice(0,8).map(([k,v])=>({label:k.split('/').slice(-2).join('/'),val:v.turns,color:'#73c991',tip:`${k}: ${v.turns} Turns, ${fmtTok(v.out)} out`}));
+  renderBars($('projbars'),projs,Math.max(1,...projs.map(x=>x.val)),v=>v+' Turns');
+
+  const days=[];
+  for(let i=13;i>=0;i--){
+    const d=new Date(Date.now()-i*86400e3);
+    const k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const segs=activeKeys.map(pk=>({pk,v:(ps[pk]?.byDay?.[k]?.turns)||0,c:COLOR[pk]})).filter(s=>s.v>0);
+    const sum=segs.reduce((a,s)=>a+s.v,0);
+    days.push({k,lab:k.slice(8),sum,segs});
+  }
+  const maxD=Math.max(1,...days.map(d=>d.sum));
+  $('daychart').innerHTML=days.map(d=>{
+    const tip=d.k+(d.segs.length?' — '+d.segs.map(s=>`${s.pk}: ${s.v}`).join(', '):': 0');
+    const inner=d.segs.length?d.segs.map(s=>`<div class="seg" style="height:${Math.max(2,Math.round(s.v/maxD*110))}px;background:${s.c}"></div>`).join(''):'<div class="seg" style="height:2px;background:#2a2a2a"></div>';
+    return `<div class="col" title="${esc(tip)}"><div class="stack">${inner}</div><div class="clab">${d.lab}</div></div>`;
+  }).join('');
+
+  // Running time per section: the sidebar's sections are folders; names and label colors come
+  // from the shared settings. On Windows folders differ only in case are one section.
+  const names=JSON.parse(localStorage.consoleGrpNames||'{}'),labels=JSON.parse(localStorage.consoleLabels||'{}');
+  const secs={};
+  for(const [dir,v] of Object.entries(RT?.sections||{})){
+    const key=/^[a-z]:[\\/]/i.test(dir)?dir.toLowerCase():dir;
+    const g=secs[key]||(secs[key]={dir,tot:0,tod:0});g.tot+=v.tot;g.tod+=v.tod;
+  }
+  const secRows=Object.entries(secs).map(([key,g])=>{
+    const name=names[key]||g.dir.split(/[\\/]/).filter(Boolean).pop()||g.dir,lab=labels[key];
+    return {label:lab?.t?`${name} · ${lab.t}`:name,color:lab?.c||'#73c991',val:g.tot,sub:g.tod&&g.tod!==g.tot?`(${fmtDur(g.tod)})`:'',tip:`${g.dir}: total ${fmtDur(g.tot)}, today ${fmtDur(g.tod)}`};
+  }).sort((a,b)=>b.val-a.val);
+  renderBars($('secbars'),secRows,Math.max(1,...secRows.map(r=>r.val)),fmtDur);
+
+  const maxH=Math.max(1,...byHour);
+  const hcol=FILT==='all'?'#4fc1ff':COLOR[FILT];
+  $('hchart').innerHTML=byHour.map((v,h)=>`<div class="hbar" style="height:${Math.max(2,Math.round(v/maxH*75))}px;background:${hcol};opacity:${v?0.9:0.2}" title="${String(h).padStart(2,'0')}:00 — ${v} Turns"></div>`).join('');
+  $('hlabs').innerHTML=byHour.map((_,h)=>`<div>${h%2===0?String(h).padStart(2,'0'):''}</div>`).join('');
+}
+
+async function loadAll(){
+  try{DATA=await (await fetch('/api/analytics')).json()}catch{DATA={ok:false,providers:{}}}
+  try{const r=await fetch('/api/aitime?days=30');RT=r.ok?await r.json():null}catch{RT=null}
+  renderView();
+}
+loadAll();
+</script></body></html>
