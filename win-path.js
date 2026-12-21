@@ -30,11 +30,19 @@ function mergePath(current, regPaths, env) {
   return parts.join(';');
 }
 
-/** Updates env's PATH from the registry (Windows only; errors leave it as it is). */
-function refreshWinPath(env = process.env, query = key => execFileSync('reg', ['query', key, '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 5000 })) {
+// Folders CLI installers put their programs in without always adding them to PATH (the Claude Code
+// and Antigravity installers only print a hint): added when they exist.
+const KNOWN = ['%USERPROFILE%\\.local\\bin', '%APPDATA%\\npm'];
+
+/** Updates env's PATH from the registry, plus the KNOWN folders that exist (Windows only; errors
+ *  leave it as it is). */
+function refreshWinPath(env = process.env,
+  query = key => execFileSync('reg', ['query', key, '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }),
+  exists = require('fs').existsSync) {
   const reg = KEYS.map(k => { try { return parseRegPath(query(k)); } catch { return ''; } });
+  const known = KNOWN.map(d => expandVars(d, env)).filter(d => !d.includes('%') && exists(d));
   const name = Object.keys(env).find(k => k.toLowerCase() === 'path') || 'Path';
-  env[name] = mergePath(env[name], reg, env);
+  env[name] = mergePath(env[name], [...reg, known.join(';')], env);
 }
 
 module.exports = { parseRegPath, expandVars, mergePath, refreshWinPath };

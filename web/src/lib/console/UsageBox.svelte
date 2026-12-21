@@ -24,27 +24,27 @@
 	});
 </script>
 
-<div class="flex-none border-t border-line px-3 pt-2 pb-2.5" data-usage>
+<div class="flex-none border-t border-line bg-panel-2/60 px-3 pt-2.5 pb-3" data-usage>
 	{#if quick.length}
-		<div class="mb-2 flex items-center gap-1.5">
-			<span class="mr-auto text-[10.5px] font-semibold tracking-[.06em] text-dim uppercase">{t.usage()}</span>
+		<div class="mb-2.5 flex items-center gap-1">
+			<span class="mr-auto text-[10.5px] font-semibold tracking-wider text-dim uppercase">{t.usage()}</span>
 			{#each quick as u (u.k)}
 				{#if u.link}
-					<a class="rounded-full opacity-80 hover:opacity-100" href={u.url} target="_blank" rel="noopener" title="{AGENTS[u.k].full} {t.usage()} ↗" data-k={u.k}><AgentIcon kind={u.k} size={20} /></a>
+					<a class="rounded-md p-0.5 opacity-80 transition-all hover:scale-105 hover:bg-hover-2 hover:opacity-100" href={u.url} target="_blank" rel="noopener" title="{AGENTS[u.k].full} {t.usage()} ↗" data-k={u.k}><AgentIcon kind={u.k} size={20} /></a>
 				{:else}
-					<button class="rounded-full opacity-80 hover:opacity-100" title="{AGENTS[u.k].short} {u.cmd}" onclick={() => con.sendUsage(u.k, u.cmd!, u.url)} data-k={u.k}><AgentIcon kind={u.k} size={20} /></button>
+					<button class="rounded-md p-0.5 opacity-80 transition-all hover:scale-105 hover:bg-hover-2 hover:opacity-100" title="{AGENTS[u.k].short} {u.cmd}" onclick={() => con.sendUsage(u.k, u.cmd!, u.url)} data-k={u.k}><AgentIcon kind={u.k} size={20} /></button>
 				{/if}
 			{/each}
 		</div>
 	{/if}
-	<div class="mb-1 flex items-center text-[10.5px] font-semibold tracking-[.06em] text-dim uppercase">
+	<div class="mb-1.5 flex items-center text-[10.5px] font-semibold tracking-wider text-dim uppercase">
 		<span>{t.running_today()}</span>
-		<button class="ml-auto rounded px-1 text-dim hover:bg-hover-2 hover:text-[#ddd]" title={t.reset_today_tip()} onclick={() => con.resetAiTime()}><RotateCcw class="size-3" /></button>
+		<button class="ml-auto rounded-md p-1 text-dim transition-colors hover:bg-hover-2 hover:text-foreground" title={t.reset_today_tip()} onclick={() => con.resetAiTime()}><RotateCcw class="size-3" /></button>
 	</div>
-	<div class="grid grid-cols-2 gap-x-3 gap-y-0.5" data-aitime>
+	<div class="grid grid-cols-2 gap-x-3 gap-y-1" data-aitime>
 		{#each items as it (it.k)}
-			<div class="flex items-center gap-1.5 text-[11.5px] text-[#bbb]" data-k={it.k}>
-				<span class="size-2 flex-none rounded-full" style:background={it.c}></span><span>{it.l}</span><span class="ml-auto font-mono text-[11px] text-[#ddd]">{fmtDur(con.aiTime.sec[it.k] || 0)}</span>
+			<div class="flex items-center gap-1.5 text-[11.5px] text-dim" data-k={it.k}>
+				<span class="size-2 flex-none rounded-full" style:background={it.c}></span><span class="truncate">{it.l}</span><span class="ml-auto font-mono text-[11px] text-foreground/90 tabular-nums">{fmtDur(con.aiTime.sec[it.k] || 0)}</span>
 			</div>
 		{/each}
 	</div>

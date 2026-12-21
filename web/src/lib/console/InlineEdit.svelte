@@ -11,7 +11,7 @@
 </script>
 
 <input
-	class="w-full rounded-[3px] border border-blue bg-background px-[5px] py-px font-[inherit] text-white outline-none"
+	class="w-full rounded-md border border-ring bg-background px-1.5 py-0.5 font-[inherit] text-foreground shadow-sm ring-2 ring-ring/20 outline-none"
 	{value}
 	{@attach (el) => {
 		// After the terminal took the focus back (it does when a tab is selected).

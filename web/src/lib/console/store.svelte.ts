@@ -11,8 +11,9 @@ import { baseName } from '#lib/format.js';
 import { Tab, type TabHost, type TabMeta } from './tab.svelte.js';
 
 export type Shell = { id: string; name: string; icon: string };
-/** An AI CLI and how to install it; main: one of the five Hearth opens tabs for. */
-export type AiCli = { cmd: string; name: string; url: string; install: string; installed: boolean; main?: boolean };
+/** An AI CLI and how to install it; main: one of the five Hearth opens tabs for;
+ *  needs 'node': npm is missing (install then sets up Node.js first, or url is the Node.js download). */
+export type AiCli = { cmd: string; name: string; url: string; install: string; installed: boolean; main?: boolean; needs?: 'node' };
 /** Installed and newest version of an AI CLI, and the command that updates it. */
 /** Hearth's own update: newest release; mode auto (installed app: downloads and installs), portable, dev, server. */
 export type AppUpdate = { version: string; latest: string; url: string; mode: string; status: string; percent?: number; error?: string; ready?: string };

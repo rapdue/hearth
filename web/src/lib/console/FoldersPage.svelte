@@ -42,12 +42,12 @@
 
 	const sel = $derived(con.gitRepo ? con.pk(con.gitRepo) : '');
 	const tip = (c: Changes) => c.files.join('\n') + (c.more ? `\n… +${c.more}` : '');
-	const tib = 'flex size-7 items-center justify-center rounded-[5px] text-[#8a8a8a] hover:bg-hover-2 hover:text-[#e0e0e0]';
+	const tib = 'flex size-8 flex-none items-center justify-center rounded-lg border border-line-2/80 bg-field text-dim transition-colors hover:bg-hover-2 hover:text-foreground';
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-page="folders">
 	<PageHead title={t.folders()} {onback} />
-	<div class="mx-2 mt-2 flex items-center gap-1">
+	<div class="mx-2.5 mt-1.5 flex items-center gap-1.5">
 		<button
 			class={tib}
 			title={t.go_home()}
@@ -68,7 +68,7 @@
 		<input
 			bind:this={input}
 			bind:value={root}
-			class="h-[30px] min-w-0 flex-1 rounded-md border border-[#353535] bg-field px-2 font-mono text-[11.5px] text-[#ddd] outline-none focus:border-blue"
+			class="h-8 min-w-0 flex-1 rounded-lg border border-line-2/80 bg-field px-2.5 font-mono text-[11.5px] text-foreground transition-colors outline-none placeholder:text-dim-2 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20"
 			placeholder={t.root_folder()}
 			onkeydown={(e) => {
 				if (e.key === 'Enter') load();
@@ -80,19 +80,19 @@
 			}}
 		/>
 	</div>
-	<div class="mt-2.5 min-h-0 flex-1 overflow-y-auto border-t border-line py-1.5" data-dirs>
+	<div class="mt-2.5 min-h-0 flex-1 space-y-0.5 overflow-y-auto border-t border-line py-2" data-dirs>
 		{#if dirs === null}
-			<div class="p-3 text-center text-dim-2">{t.loading()}</div>
+			<div class="p-4 text-center text-[12.5px] text-dim-2">{t.loading()}</div>
 		{:else if err}
-			<div class="p-3 text-center text-err">{err}</div>
+			<div class="p-4 text-center text-[12.5px] text-err">{err}</div>
 		{:else}
 			{#each dirs as x (x.path)}
 				<div
-					class="group flex cursor-pointer items-center gap-2 py-[5px] pr-2 pl-3.5 text-[12.5px] whitespace-nowrap {x.repo
+					class="group mx-1.5 flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] whitespace-nowrap transition-colors {x.repo
 						? x.dirty === false
 							? 'font-semibold text-ok'
 							: 'font-semibold text-repo'
-						: 'text-dim hover:text-[#bbb]'} {x.repo && con.pk(x.path) === sel ? 'bg-sel' : 'hover:bg-hover'}"
+						: 'text-dim hover:text-foreground'} {x.repo && con.pk(x.path) === sel ? 'bg-sel' : 'hover:bg-hover'}"
 					title={x.path + (x.repo ? '\n' + t.click_show_git() : '')}
 					role="button"
 					tabindex="-1"
@@ -110,26 +110,26 @@
 					<i class="size-2 flex-none rounded-full border-[1.5px] border-current {x.repo ? 'bg-current' : ''}"></i>
 					<span class="min-w-0 flex-1 truncate">{x.name}</span>
 					{#if x.changes}
-						<span class="flex flex-none gap-1.5 font-mono text-xs font-normal" title={tip(x.changes)}>
+						<span class="flex flex-none gap-1.5 font-mono text-[11px] font-normal tabular-nums" title={tip(x.changes)}>
 							{#if x.changes.mod}<span class="text-warn">~{x.changes.mod}</span>{/if}
 							{#if x.changes.add}<span class="text-ok">+{x.changes.add}</span>{/if}
 							{#if x.changes.del}<span class="text-err">−{x.changes.del}</span>{/if}
-							{#if x.changes.untracked}<span class="text-[#8a8a8a]">?{x.changes.untracked}</span>{/if}
+							{#if x.changes.untracked}<span class="text-dim">?{x.changes.untracked}</span>{/if}
 							{#if x.changes.ahead}<span class="text-link">↑{x.changes.ahead}</span>{/if}
 							{#if x.changes.behind}<span class="text-link">↓{x.changes.behind}</span>{/if}
 						</span>
 					{/if}
 					{#if x.gitError}<span class="flex-none font-mono text-xs font-normal text-err" title={x.gitError}>{t.broken_git()}</span>{/if}
-					<button class="flex size-5 flex-none items-center justify-center rounded text-[#ccc] opacity-0 group-hover:opacity-80 hover:!opacity-100 hover:bg-[#333] hover:text-white" title={t.open_in_explorer()} onclick={(e) => (e.stopPropagation(), revealPath(x.path))}><FolderOpen class="size-[13px]" /></button>
+					<button class="flex size-5 flex-none items-center justify-center rounded-md text-dim opacity-0 transition-all group-hover:opacity-100 hover:bg-hover-2 hover:text-foreground" title={t.open_in_explorer()} onclick={(e) => (e.stopPropagation(), revealPath(x.path))}><FolderOpen class="size-[13px]" /></button>
 					<button
-						class="flex size-5 flex-none items-center justify-center rounded text-[15px] font-normal text-[#ccc] opacity-0 group-hover:opacity-80 hover:!opacity-100 hover:bg-blue hover:text-white"
+						class="flex size-5 flex-none items-center justify-center rounded-md text-[15px] font-normal text-dim opacity-0 transition-all group-hover:opacity-100 hover:bg-blue hover:text-white"
 						title={t.open_console_here()}
 						onclick={(e) => (e.stopPropagation(), menu.toggle({ type: 'new', cwd: x.path, anchor: e.currentTarget }))}
 						data-dadd>+</button
 					>
 				</div>
 			{:else}
-				<div class="p-3 text-center text-dim-2">{t.empty()}</div>
+				<div class="p-4 text-center text-[12.5px] text-dim-2">{t.empty()}</div>
 			{/each}
 		{/if}
 	</div>

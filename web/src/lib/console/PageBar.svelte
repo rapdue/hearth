@@ -34,10 +34,10 @@
 		ro.observe(bar);
 		return () => ro.disconnect();
 	});
-	const arrow = 'flex size-6 flex-none items-center justify-center rounded text-[#8a8a8a] hover:bg-hover-2 hover:text-[#e0e0e0]';
+	const arrow = 'flex size-6 flex-none items-center justify-center rounded-md text-dim transition-colors hover:bg-hover-2 hover:text-foreground';
 </script>
 
-<div class="flex flex-none items-center gap-0.5 px-2 pb-1" data-pagebar>
+<div class="flex flex-none items-center gap-0.5 px-2.5 pb-2" data-pagebar>
 	{#if overflow}<button class={arrow} title={t.prev_page()} onclick={() => con.stepPage(-1)} data-page-prev><ChevronLeft class="size-4" /></button>{/if}
 	<div class="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]" bind:this={bar}>
 		{@render chip(ALL, t.all())}
@@ -45,7 +45,7 @@
 			{@render chip(p.id, p.name)}
 		{/each}
 		<button
-			class="flex h-[26px] flex-none items-center gap-1 rounded-md border border-dashed border-[#3a3a3a] px-2 text-xs text-[#777] hover:border-[#555] hover:text-[#ddd]"
+			class="flex h-[26px] flex-none items-center gap-1 rounded-md border border-dashed border-line-2/70 px-2 text-[11.5px] text-dim transition-colors hover:border-dim hover:text-foreground"
 			title={t.page_add()}
 			onclick={add}
 			data-page-add><Plus class="size-3" />{t.page_add_short()}</button
@@ -56,9 +56,9 @@
 
 {#snippet chip(id: string, name: string)}
 	<div
-		class="group relative flex h-[26px] max-w-[140px] flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs select-none
-			{id === con.page ? 'border-link-border bg-[#1b2a35] text-[#eee]' : 'border-[#333] bg-field text-[#9a9a9a] hover:text-[#ddd]'}
-			{over === id ? '!border-link bg-[#21313e]' : ''}"
+		class="group relative flex h-[26px] max-w-[140px] flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[11.5px] font-medium transition-colors select-none
+			{id === con.page ? 'border-transparent bg-sel text-foreground' : 'border-transparent bg-transparent text-dim hover:bg-hover hover:text-foreground'}
+			{over === id ? '!border-link bg-sel' : ''}"
 		role="tab"
 		tabindex="-1"
 		aria-selected={id === con.page}
@@ -89,7 +89,7 @@
 			<span class="truncate">{name}</span>
 			{#if id !== ALL && con.pages.length > 1}
 				<button
-					class="-mr-1 hidden size-4 flex-none items-center justify-center rounded text-[#888] group-hover:flex hover:bg-[#444] hover:text-white"
+					class="-mr-1 hidden size-4 flex-none items-center justify-center rounded-sm text-dim transition-colors group-hover:flex hover:bg-hover-2 hover:text-foreground"
 					title={t.page_delete()}
 					onclick={(e) => (e.stopPropagation(), con.deletePage(id))}
 					data-page-del><X class="size-3" /></button

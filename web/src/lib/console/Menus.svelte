@@ -31,9 +31,9 @@
 		if (m?.type === 'color') con.setColor(m.key, c);
 		menu.close();
 	}
-	const item = 'flex cursor-pointer items-center gap-[9px] rounded-[5px] px-2.5 py-[7px] text-[12.5px] text-[#e0e0e0] outline-none data-highlighted:bg-[#333]';
-	const heading = 'px-2.5 py-[3px] text-[10.5px] tracking-[.04em] text-dim uppercase';
-	const content = 'z-50 min-w-[220px] rounded-lg border border-[#3c3c3c] bg-popover p-1 shadow-[0_8px_24px_#0009] outline-none';
+	const item = 'flex cursor-pointer items-center gap-[9px] rounded-lg px-2.5 py-1.5 text-[12.5px] text-foreground/90 transition-colors outline-none data-highlighted:bg-hover-2 data-highlighted:text-white';
+	const heading = 'px-2.5 py-1 text-[10.5px] font-semibold tracking-wider text-dim uppercase';
+	const content = 'z-50 min-w-[228px] rounded-xl border border-line-2 bg-popover/95 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-md outline-none';
 </script>
 
 <DropdownMenu.Root open={dropOpen} onOpenChange={(o) => !o && menu.close()}>
@@ -50,7 +50,7 @@
 					</DropdownMenu.Item>
 				{/each}
 				{#if aiShells.length}
-					<DropdownMenu.Separator class="mx-1.5 my-1 h-px bg-[#353535]" />
+					<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-line-2" />
 					<div class={heading}>{t.resume_last_session()}</div>
 					{#each aiShells as s (s.id)}
 						<DropdownMenu.Item class={item} onSelect={() => newTab(s.id, '__last__')} data-res={s.id}>
@@ -74,13 +74,13 @@
 	<Popover.Portal>
 		<Popover.Content class="{content} !min-w-0" customAnchor={m?.type === 'color' ? m.anchor : null} side="bottom" align="end" sideOffset={4} collisionPadding={8} data-menu="color">
 			<div class={heading}>{t.color()}</div>
-			<div class="flex flex-wrap gap-1.5 px-2.5 pt-1 pb-2">
+			<div class="flex flex-wrap gap-2 px-2.5 pt-1.5 pb-2">
 				{#each LABEL_COLORS as c (c)}
-					<button class="size-[18px] cursor-pointer rounded-full border-2 hover:scale-110 {c === color ? 'border-white' : 'border-transparent'}" style:background={c} title={c} aria-label={c} onclick={() => setColor(c)} data-color={c}></button>
+					<button class="size-5 cursor-pointer rounded-full ring-2 ring-offset-2 ring-offset-popover transition-transform hover:scale-110 {c === color ? 'ring-white' : 'ring-transparent'}" style:background={c} title={c} aria-label={c} onclick={() => setColor(c)} data-color={c}></button>
 				{/each}
 			</div>
 			{#if color}
-				<div class="mx-1.5 my-1 h-px bg-[#353535]"></div>
+				<div class="mx-1.5 my-1 h-px bg-line-2"></div>
 				<button class="{item} w-full" onclick={() => setColor('')} data-color-none>{t.remove_color()}</button>
 			{/if}
 		</Popover.Content>

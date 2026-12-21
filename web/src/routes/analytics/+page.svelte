@@ -91,23 +91,23 @@
 
 <svelte:head><title>{t.analytics_title()} – Hearth</title></svelte:head>
 
-<div class="h-full overflow-y-auto">
-	<header class="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line-2 bg-panel-2 px-4 py-2.5">
-		<a href="/" class="mr-1 flex items-center gap-0.5 rounded border-r border-line-2 py-1 pr-2 pl-0.5 text-[12.5px] text-[#8a8a8a] no-underline hover:text-link" title={t.back_to_hearth()}>
+<div class="h-full overflow-y-auto bg-background">
+	<header class="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-panel/90 px-5 py-3 backdrop-blur-md">
+		<a href="/" class="mr-1 flex items-center gap-0.5 rounded-md border-r border-line-2 py-1 pr-2.5 pl-1 text-[12.5px] text-dim no-underline transition-colors hover:bg-hover-2 hover:text-foreground" title={t.back_to_hearth()}>
 			<ChevronLeft class="size-[15px]" />Hearth
 		</a>
-		<h1 class="my-0 mr-auto ml-1.5 flex items-center gap-2 text-[15px] font-semibold text-[#eee]">
-			<svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="#4fc1ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16" /><path d="M7 16v-4" /><path d="M12 16V7" /><path d="M17 16v-7" /></svg>
+		<h1 class="my-0 mr-auto ml-1 flex items-center gap-2 text-[15px] font-semibold tracking-tight text-foreground">
+			<svg class="size-[18px]" viewBox="0 0 24 24" fill="none" stroke="var(--color-link)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16" /><path d="M7 16v-4" /><path d="M12 16V7" /><path d="M17 16v-7" /></svg>
 			{t.analytics_title()}
 		</h1>
-		<button class="rounded border border-[#444] bg-secondary px-2.5 py-[5px] text-xs text-[#ddd] hover:bg-[#3a3a3a] hover:text-white" onclick={loadAll}>{t.refresh()}</button>
+		<button class="rounded-lg border border-line-2/80 bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-hover-2" onclick={loadAll}>{t.refresh()}</button>
 	</header>
 
-	<main class="mx-auto flex max-w-[1180px] flex-col gap-4 p-4">
+	<main class="mx-auto flex max-w-[1180px] flex-col gap-5 p-5">
 		<div class="flex flex-wrap gap-1.5">
 			{#each [['all', t.all(), ''], ...PROVS] as [k, l, c] (k)}
 				<button
-					class="inline-flex items-center gap-1.5 rounded-2xl border px-3 py-[5px] text-xs {filt === k ? 'border-link bg-[#263849] text-white' : 'border-line-2 bg-[#1f1f1f] text-[#bbb] hover:bg-hover-2 hover:text-white'}"
+					class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors {filt === k ? 'border-link-border bg-link-bg text-foreground' : 'border-line-2/70 bg-card/80 text-dim hover:bg-hover hover:text-foreground'}"
 					onclick={() => (filt = k)}
 				>
 					{#if c}<span class="size-2 rounded-full" style:background={c}></span>{/if}{l}
@@ -115,34 +115,34 @@
 			{/each}
 		</div>
 
-		<div class="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3.5">
 			{#each kpis as k (k.l)}
-				<div class="rounded-lg border border-line bg-panel-3 px-3.5 py-3" data-kpi>
-					<div class="text-[11px] tracking-wider text-[#888] uppercase">{k.l}</div>
-					<div class="mt-1 font-mono text-[22px] font-bold text-[#f0f0f0]">{k.v}</div>
-					<div class="mt-[3px] text-[11px] text-dim">{k.s}</div>
+				<div class="rounded-xl border border-line-2 bg-card px-4 py-3.5" data-kpi>
+					<div class="text-[10.5px] font-semibold tracking-wider text-dim uppercase">{k.l}</div>
+					<div class="mt-1.5 font-mono text-2xl font-bold tracking-tight text-foreground tabular-nums">{k.v}</div>
+					<div class="mt-1 text-[11px] text-dim-2">{k.s}</div>
 				</div>
 			{/each}
 		</div>
 
-		<div class="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-5">
 			<Card title={t.turns_per_cli()} note={t.last14_logs()}><Bars rows={turnRows} fmt={turnsFmt} /></Card>
 			<Card title={t.ai_running_time()} note={t.days30()}><Bars rows={rtRows} fmt={fmtDur} /></Card>
 		</div>
 
-		<div class="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-5">
 			<Card title={t.activity_per_day()} note={t.turns_14d()}>
-				<div class="flex h-[150px] items-end gap-1 border-b border-[#2c2c2c] pt-4">
+				<div class="flex h-[150px] items-end gap-1.5 border-b border-line pt-4">
 					{#each days as d (d.k)}
 						<div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end" title={d.k + (d.segs.length ? ' — ' + d.segs.map((s) => `${s.pk}: ${s.v}`).join(', ') : ': 0')}>
-							<div class="flex min-h-0.5 w-full max-w-[26px] flex-col-reverse overflow-hidden rounded-t-[3px]">
+							<div class="flex min-h-0.5 w-full max-w-[26px] flex-col-reverse overflow-hidden rounded-t-[4px]">
 								{#each d.segs as s (s.pk)}
 									<div class="w-full" style:height="{Math.max(2, Math.round((s.v / maxD) * 110))}px" style:background={s.c}></div>
 								{:else}
 									<div class="h-0.5 w-full bg-hover-2"></div>
 								{/each}
 							</div>
-							<div class="mt-[5px] font-mono text-[10px] whitespace-nowrap text-dim">{d.lab}</div>
+							<div class="mt-1.5 font-mono text-[10px] whitespace-nowrap text-dim-2 tabular-nums">{d.lab}</div>
 						</div>
 					{/each}
 				</div>
@@ -150,13 +150,13 @@
 			<Card title={t.models()} note={t.last14()}><Bars rows={modelRows} fmt={(v) => '' + v} /></Card>
 		</div>
 
-		<div class="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
+		<div class="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-5">
 			<Card title={t.top_projects()} note={t.by_turns_14d()}><Bars rows={projRows} fmt={turnsFmt} /></Card>
 			<Card title={t.activity_by_hour()} note={t.hours_14d()}>
-				<div class="grid h-[90px] grid-cols-24 items-end gap-[3px] border-b border-[#2c2c2c] pt-2.5">
+				<div class="grid h-[90px] grid-cols-24 items-end gap-[3px] border-b border-line pt-2.5">
 					{#each sum.byHour as v, h (h)}
 						<div
-							class="min-h-0.5 rounded-t-[2px]"
+							class="min-h-0.5 rounded-t-[3px]"
 							style:height="{Math.max(2, Math.round((v / maxH) * 75))}px"
 							style:background={hcol}
 							style:opacity={v ? 0.9 : 0.2}
@@ -164,7 +164,7 @@
 						></div>
 					{/each}
 				</div>
-				<div class="mt-1 grid grid-cols-24 gap-[3px] text-center font-mono text-[9.5px] text-dim-2">
+				<div class="mt-1.5 grid grid-cols-24 gap-[3px] text-center font-mono text-[9.5px] text-dim-2 tabular-nums">
 					{#each sum.byHour as _, h (h)}<div>{h % 2 === 0 ? String(h).padStart(2, '0') : ''}</div>{/each}
 				</div>
 			</Card>

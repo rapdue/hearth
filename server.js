@@ -21,6 +21,7 @@ let pathAt = 0;
 const freshPath = () => { if (WIN && Date.now() - pathAt > 10000) { pathAt = Date.now(); require('./win-path').refreshWinPath(); } };
 freshPath();
 const DEFAULT_SHELL = WIN ? 'pwsh' : 'shell';
+const LOCAL_BIN_PATH = `; $b = "$HOME\\.local\\bin"; $u = [Environment]::GetEnvironmentVariable('Path', 'User'); if ((Test-Path $b) -and ";$u;" -notlike "*;$b;*") { [Environment]::SetEnvironmentVariable('Path', ($u.TrimEnd(';') + ";$b"), 'User'); $env:Path += ";$b"; "Added $b to your PATH" }`;
 const hasCmd = cmd => new Promise(r => execFile(WIN ? 'where' : 'which', [cmd], err => r(!err)));
 
 // Hearth's own SQLite file (settings, labels, running time), opened on first use.
@@ -317,6 +318,8 @@ const api = {
     freshPath();
     return listShells({ has: hasCmd });
   },
+  // The Claude Code and Antigravity installers put the CLI in ~\.local\bin but only print a hint when
+  // that folder is not on PATH: the install command adds it to the user PATH (and this terminal's).
   // Other AI coding CLIs, only reported as installed or not (no tab support).
   // install: a command (PowerShell on Windows, sh elsewhere) the UI types into a new tab for the user to confirm with Enter.
   async aiclis() {
@@ -324,8 +327,8 @@ const api = {
     const has = hasCmd;
     // main: one of the five AI CLIs Hearth opens tabs for (the settings list them on their own).
     const main = [
-      ['claude', 'Claude Code', 'https://code.claude.com', WIN ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'],
-      ['agy', 'Antigravity (agy)', 'https://antigravity.google', ''],
+      ['claude', 'Claude Code', 'https://code.claude.com', WIN ? 'irm https://claude.ai/install.ps1 | iex' + LOCAL_BIN_PATH : 'curl -fsSL https://claude.ai/install.sh | bash'],
+      ['agy', 'Antigravity (agy)', 'https://antigravity.google', WIN ? 'irm https://antigravity.google/cli/install.ps1 | iex' + LOCAL_BIN_PATH : 'curl -fsSL https://antigravity.google/cli/install.sh | bash'],
       ['copilot', 'GitHub Copilot CLI', 'https://github.com/github/copilot-cli', 'npm install -g @github/copilot'],
       ['codex', 'OpenAI Codex CLI', 'https://github.com/openai/codex', 'npm install -g @openai/codex'],
       ['opencode', 'OpenCode', 'https://opencode.ai', 'npm install -g @opencode/cli'],
@@ -342,7 +345,15 @@ const api = {
       ['kiro-cli', 'Kiro CLI', 'https://kiro.dev', WIN ? "irm 'https://cli.kiro.dev/install.ps1' | iex" : 'curl -fsSL https://cli.kiro.dev/install | bash'],
       ['cline', 'Cline CLI', 'https://cline.bot', 'npm install -g cline'],
     ];
-    const row = isMain => async ([cmd, name, url, install = '']) => ({ cmd, name, url, install, installed: await has(cmd), ...(isMain ? { main: true } : {}) });
+    // npm installs need Node.js. Without npm: on Windows with winget the command installs Node.js
+    // first (winget asks for its own agreements), otherwise the button links to the Node.js download.
+    const [npm, winget] = await Promise.all([has('npm'), WIN ? has('winget') : false]);
+    const withNode = (install, url) => {
+      if (npm || !install.startsWith('npm ')) return { install, url };
+      if (winget) return { install: `winget install -e --id OpenJS.NodeJS.LTS; $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); ${install}`, url, needs: 'node' };
+      return { install: '', url: 'https://nodejs.org/en/download', needs: 'node' };
+    };
+    const row = isMain => async ([cmd, name, url, install = '']) => ({ cmd, name, ...withNode(install, url), installed: await has(cmd), ...(isMain ? { main: true } : {}) });
     return Promise.all([...main.map(row(true)), ...list.map(row(false))]);
   },
   // Installed and newest versions of the AI CLIs, with their update command. Cached for an hour

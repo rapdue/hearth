@@ -7,6 +7,8 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { agentOfCommand, detectInOutput, detectInTitle, isAgent, isShellTitle } from '#lib/agents.js';
 import { t } from '#lib/i18n.svelte.js';
+import { settings } from '#lib/settings.svelte.js';
+import { THEMES, resolveTheme } from '#lib/themes.js';
 
 export type TabStatus = 'conn' | 'on' | 'off' | 'err';
 
@@ -98,8 +100,8 @@ export class Tab {
 			cursorBlink: true,
 			fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
 			fontSize: 13,
-			lineHeight: 1.2,
-			theme: { background: '#141414', foreground: '#e0e0e0', cursor: '#ffffff', selectionBackground: '#264f78' }
+			lineHeight: 1.25,
+			theme: THEMES[resolveTheme(settings.get('theme'))].xterm
 		});
 		this.fit = new FitAddon();
 		this.term.loadAddon(this.fit);

@@ -17,15 +17,15 @@
 	}
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2" data-tabs>
+<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2.5 pt-0 pb-2.5" data-tabs>
 	{#if hint}
-		<button class="flex flex-none cursor-pointer items-center gap-2 rounded-lg border border-dashed border-link-border px-2.5 py-2 text-left text-xs text-link hover:bg-[#1b2a35]" onclick={addFromQuery} data-addsec>
-			<kbd class="rounded-[3px] border border-link-border px-1 font-mono text-[10.5px] text-[#8ab]">↵</kbd><span>{t.add_section()}</span><span class="min-w-0 truncate font-mono text-[11.5px] text-[#ccc]">{qPath}</span>
+		<button class="flex flex-none cursor-pointer items-center gap-2 rounded-xl border border-dashed border-link-border bg-link-bg/40 px-2.5 py-2 text-left text-xs text-link transition-colors hover:bg-link-bg" onclick={addFromQuery} data-addsec>
+			<kbd class="rounded border border-link-border bg-background/60 px-1 py-px font-mono text-[10.5px] text-link">↵</kbd><span>{t.add_section()}</span><span class="min-w-0 truncate font-mono text-[11.5px] text-foreground/90">{qPath}</span>
 		</button>
 	{/if}
 	{#each groups as g (g.key)}
 		<SectionGroup {g} />
 	{:else}
-		{#if !hint}<div class="p-3 text-center text-dim-2">{t.no_tabs()}</div>{/if}
+		{#if !hint}<div class="p-4 text-center text-[12.5px] text-dim-2">{t.no_tabs()}</div>{/if}
 	{/each}
 </div>

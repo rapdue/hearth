@@ -2,6 +2,9 @@
 	import { untrack } from 'svelte';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import CheckSquare from '@lucide/svelte/icons/check-square';
+	import Square from '@lucide/svelte/icons/square';
 	import { get, post } from '#lib/api.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { settings } from '#lib/settings.svelte.js';
@@ -43,7 +46,7 @@
 	const headLane = $derived(graph.rows.find((r) => r.c.refs.some((f) => f.startsWith('HEAD')))?.i ?? 0);
 
 	const letter = (f: WFile, a: Area) => (a === 's' ? f.x : f.x === '?' ? '?' : f.y);
-	const STATUS_COLOR: Record<string, string> = { M: '#e2c08d', A: '#73c991', '?': '#73c991', D: '#c74e39', R: '#4fc1ff' };
+	const STATUS_COLOR: Record<string, string> = { M: 'var(--color-warn-text)', A: 'var(--color-ok)', '?': 'var(--color-ok)', D: 'var(--color-err)', R: 'var(--color-link)' };
 
 	function fail(e: unknown) {
 		err = e instanceof Error ? e.message : String(e);
@@ -299,7 +302,7 @@
 
 {#snippet fileRow(f: WFile, i: number, a: Area)}
 	<div
-		class="f group flex cursor-pointer gap-2 px-2.5 py-1 hover:bg-[#2d2d2d] {sel?.i === i && sel?.a === a ? 'sel bg-[#2d2d2d]' : ''}"
+		class="f group mx-1.5 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[12.5px] transition-colors hover:bg-hover {sel?.i === i && sel?.a === a ? 'sel bg-sel' : ''}"
 		draggable="true"
 		role="button"
 		tabindex="-1"
@@ -308,10 +311,10 @@
 		onclick={() => openFile(i, a)}
 		onkeydown={() => {}}
 	>
-		<span class="w-[18px] font-mono font-bold" style:color={STATUS_COLOR[letter(f, a)]}>{letter(f, a) === '?' ? 'U' : letter(f, a)}</span>
-		<span class="min-w-0 flex-1 truncate">{f.file}</span>
+		<span class="w-[18px] font-mono text-[11.5px] font-bold" style:color={STATUS_COLOR[letter(f, a)]}>{letter(f, a) === '?' ? 'U' : letter(f, a)}</span>
+		<span class="min-w-0 flex-1 truncate text-foreground/90">{f.file}</span>
 		<button
-			class="invisible ml-auto w-5 rounded-[3px] text-center text-[#bbb] group-hover:visible hover:bg-blue hover:text-white"
+			class="invisible ml-auto flex size-5 items-center justify-center rounded-md text-center text-dim transition-colors group-hover:visible hover:bg-blue hover:text-white"
 			title={a === 's' ? t.unstage() : t.stage()}
 			onclick={(e) => {
 				e.stopPropagation();
@@ -322,79 +325,81 @@
 {/snippet}
 
 <div class="flex h-full min-w-0 flex-col bg-panel-2 text-[13px]" bind:this={root} data-gitview>
-	<header class="flex items-center gap-1.5 border-b border-line-2 p-2">
+	<header class="flex items-center gap-2 border-b border-line bg-panel px-3 py-2">
 		<input
-			class="min-w-0 flex-1 border border-[#444] bg-secondary p-[5px] text-[#ddd]"
+			class="h-8 min-w-0 flex-1 rounded-lg border border-line-2/80 bg-field px-2.5 font-mono text-xs text-foreground transition-colors outline-none placeholder:text-dim-2 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20"
 			placeholder={t.repo_placeholder()}
 			bind:value={input}
 			onkeydown={(e) => e.key === 'Enter' && (repo = input.trim())}
 		/>
 		<button class="gbtn" onclick={() => (repo = input.trim())}>{t.open()}</button>
-		<button class="gbtn" title={t.prev_change()} onclick={() => jump(-1)}><ChevronUp class="size-4" /></button>
-		<button class="gbtn" title={t.next_change()} onclick={() => jump(1)}><ChevronDown class="size-4" /></button>
-		<button class="gbtn {mode === 'uni' ? '!bg-blue' : ''}" title={t.diff_mode_tip()} onclick={() => settings.set('diffMode', mode === 'sbs' ? 'uni' : 'sbs')}
+		<button class="gbtn !px-2" title={t.prev_change()} onclick={() => jump(-1)}><ChevronUp class="size-4" /></button>
+		<button class="gbtn !px-2" title={t.next_change()} onclick={() => jump(1)}><ChevronDown class="size-4" /></button>
+		<button class="gbtn {mode === 'uni' ? '!border-blue !bg-blue !text-white hover:!bg-blue-hover' : ''}" title={t.diff_mode_tip()} onclick={() => settings.set('diffMode', mode === 'sbs' ? 'uni' : 'sbs')}
 			>{mode === 'sbs' ? t.side_by_side() : t.one_file()}</button
 		>
 	</header>
-	{#if err}<div class="px-2.5 py-1.5 text-err" data-err>{err}</div>{/if}
+	{#if err}<div class="border-b border-err/20 bg-err/10 px-3 py-1.5 text-xs text-err" data-err>{err}</div>{/if}
 
 	<div class="flex min-h-0 flex-1">
-		<div bind:this={list} class="flex w-[32%] flex-none flex-col overflow-hidden">
+		<div bind:this={list} class="flex w-[32%] flex-none flex-col overflow-hidden bg-panel-2">
 			<div bind:this={changesBox} class="min-h-10 flex-none overflow-x-hidden overflow-y-auto" style:height={topH} data-changes>
 				{#if commit}
-					<div class="sticky top-0 z-[1] border-b border-line-2 bg-[#252526] px-2.5 py-1.5 text-[11px] font-semibold tracking-[.06em] text-[#bbb] uppercase">
+					<div class="sticky top-0 z-[1] border-b border-line bg-panel/95 px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-dim uppercase backdrop-blur-sm">
 						{t.commit_header({ hash: commit.hash.slice(0, 7), count: String(commit.files.length) })}
-						<button class="float-right font-normal text-link normal-case hover:underline" onclick={showWip}>{t.back_to_local()}</button>
+						<button class="float-right font-medium text-link normal-case hover:underline" onclick={showWip}>{t.back_to_local()}</button>
 					</div>
-					<div class="max-h-[90px] overflow-auto border-b border-line-2 px-2.5 py-1.5 text-xs whitespace-pre-wrap text-[#ccc]">
-						<div class="text-[#888]">{commit.head}</div>{commit.msg}
+					<div class="max-h-[90px] overflow-auto border-b border-line bg-card/40 px-3 py-2 text-xs whitespace-pre-wrap text-foreground/85">
+						<div class="mb-0.5 text-[11px] text-dim">{commit.head}</div>{commit.msg}
 					</div>
-					{#each commit.files as f, i (i)}
-						<div
-							class="f flex cursor-pointer gap-2 px-2.5 py-1 hover:bg-[#2d2d2d] {sel?.i === i && sel?.a === 'c' ? 'sel bg-[#2d2d2d]' : ''}"
-							role="button"
-							tabindex="-1"
-							onclick={() => openFile(i, 'c')}
-							onkeydown={() => {}}
-						>
-							<span class="w-[18px] font-mono font-bold" style:color={STATUS_COLOR[f.status]}>{f.status}</span><span class="truncate">{f.file}</span>
-						</div>
-					{/each}
+					<div class="py-1">
+						{#each commit.files as f, i (i)}
+							<div
+								class="f mx-1.5 flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[12.5px] transition-colors hover:bg-hover {sel?.i === i && sel?.a === 'c' ? 'sel bg-sel' : ''}"
+								role="button"
+								tabindex="-1"
+								onclick={() => openFile(i, 'c')}
+								onkeydown={() => {}}
+							>
+								<span class="w-[18px] font-mono text-[11.5px] font-bold" style:color={STATUS_COLOR[f.status]}>{f.status}</span><span class="truncate text-foreground/90">{f.file}</span>
+							</div>
+						{/each}
+					</div>
 				{:else}
-					<button class="block w-full cursor-pointer bg-[#252526] px-2.5 py-1.5 text-left text-[11px] font-semibold tracking-[.06em] text-[#bbb] uppercase select-none hover:text-white" onclick={() => (localStorage.gc = (opsCol = !opsCol) ? '1' : '0')}>
-						{opsCol ? '▸' : '▾'}
+					<button class="flex w-full cursor-pointer items-center border-b border-line/80 bg-panel/95 px-3 py-1.5 text-left text-[10.5px] font-semibold tracking-wider text-dim uppercase transition-colors select-none hover:bg-hover hover:text-foreground" onclick={() => (localStorage.gc = (opsCol = !opsCol) ? '1' : '0')}>
+						{#if opsCol}<ChevronRight class="mr-1 size-3.5 flex-none" />{:else}<ChevronDown class="mr-1 size-3.5 flex-none" />{/if}
 						{t.git_operations()}
-						<span class="ml-2.5 font-normal normal-case {ab.up ? 'text-[#888]' : 'text-err'}">{ab.up ? ab.state || t.up_to_date() : t.no_upstream()}</span>
+						<span class="ml-2 font-normal normal-case {ab.up ? 'text-dim-2' : 'text-err'}">{ab.up ? ab.state || t.up_to_date() : t.no_upstream()}</span>
 					</button>
 					{#if !opsCol}
-						<div class="border-b border-line-2 p-2">
+						<div class="border-b border-line bg-card/30 p-2.5">
 							{#if ab.up}
 								<div class="flex gap-1.5">
 									{#each OPS as [op, cloud, arrow, dashed] (op)}
-										<button class="gbtn flex flex-1 items-center justify-center gap-[5px] rounded-[3px] px-2 py-1.5 disabled:opacity-50" disabled={!!gbusy} onclick={() => gitOp(op)} data-op={op}>
-											<svg class="size-[17px] flex-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+										<button class="gbtn flex flex-1 items-center justify-center gap-1.5 disabled:opacity-45" disabled={!!gbusy} onclick={() => gitOp(op)} data-op={op}>
+											<svg class="size-[16px] flex-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
 												><path d={cloud} stroke-linecap={dashed ? 'butt' : 'round'} stroke-dasharray={dashed ? '3.3 2.7' : undefined} /><path d={arrow} /></svg
 											>
 											{gbusy === op ? '… ' : ''}{op[0].toUpperCase() + op.slice(1)}
-											{#if op === 'push' && ab.ahead}<span class="ml-1 rounded-lg bg-blue px-1.5 text-[11px] text-white">{ab.ahead}</span>{/if}
-											{#if op === 'pull' && ab.behind}<span class="ml-1 rounded-lg bg-blue px-1.5 text-[11px] text-white">{ab.behind}</span>{/if}
+											{#if op === 'push' && ab.ahead}<span class="ml-0.5 rounded-full bg-blue px-1.5 text-[10.5px] font-semibold text-white tabular-nums">{ab.ahead}</span>{/if}
+											{#if op === 'pull' && ab.behind}<span class="ml-0.5 rounded-full bg-blue px-1.5 text-[10.5px] font-semibold text-white tabular-nums">{ab.behind}</span>{/if}
 										</button>
 									{/each}
 								</div>
 							{:else}
 								<div class="text-xs text-err">{t.no_upstream_long()}</div>
 							{/if}
-							{#if gout}<pre class="mt-2 mb-0 max-h-[120px] overflow-auto rounded-[3px] border border-line-2 bg-[#161616] px-2 py-1.5 font-mono text-[11px] whitespace-pre-wrap text-[#bbb]">{gout}</pre>{/if}
+							{#if gout}<pre class="mt-2 mb-0 max-h-[120px] overflow-auto rounded-lg border border-line bg-background px-2.5 py-2 font-mono text-[11px] whitespace-pre-wrap text-foreground/80">{gout}</pre>{/if}
 						</div>
 					{/if}
-					<button class="block w-full cursor-pointer bg-[#252526] px-2.5 py-1.5 text-left text-[11px] font-semibold tracking-[.06em] text-[#bbb] uppercase select-none hover:text-white" onclick={() => (localStorage.cc = (commitCol = !commitCol) ? '1' : '0')}>
-						{commitCol ? '▸' : '▾'}
+					<button class="flex w-full cursor-pointer items-center border-b border-line/80 bg-panel/95 px-3 py-1.5 text-left text-[10.5px] font-semibold tracking-wider text-dim uppercase transition-colors select-none hover:bg-hover hover:text-foreground" onclick={() => (localStorage.cc = (commitCol = !commitCol) ? '1' : '0')}>
+						{#if commitCol}<ChevronRight class="mr-1 size-3.5 flex-none" />{:else}<ChevronDown class="mr-1 size-3.5 flex-none" />{/if}
 						{t.commit()}
 					</button>
 					{#if !commitCol}
-						<div class="flex flex-col gap-1.5 border-b border-line-2 p-2">
+						<div class="flex flex-col gap-2 border-b border-line bg-card/30 p-2.5">
 							<textarea
-								class="block w-full resize-y border border-[#444] bg-secondary p-1.5 text-[13px] text-[#ddd]"
+								class="block w-full resize-y rounded-lg border border-line-2/80 bg-field p-2 text-[12.5px] text-foreground transition-colors outline-none placeholder:text-dim-2 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20"
 								rows="2"
 								placeholder={t.commit_placeholder()}
 								bind:value={msg}
@@ -405,17 +410,17 @@
 									}
 								}}
 							></textarea>
-							<button class="w-full border border-blue bg-blue p-1.5 text-white disabled:border-[#444] disabled:bg-line-2 disabled:text-dim" disabled={!staged.length && !unstaged.length} onclick={doCommit} data-commit>
+							<button class="w-full rounded-lg bg-blue py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-blue-hover disabled:bg-hover disabled:text-dim disabled:shadow-none" disabled={!staged.length && !unstaged.length} onclick={doCommit} data-commit>
 								{staged.length ? t.commit_staged({ count: String(staged.length) }) : t.commit_all({ count: String(unstaged.length) })}
 							</button>
 						</div>
 					{/if}
-					<div class="bg-[#252526] px-2.5 py-1.5 text-[11px] font-semibold tracking-[.06em] text-[#bbb] uppercase">
+					<div class="border-y border-line/80 bg-panel/95 px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-dim uppercase">
 						{t.staged_changes({ count: String(staged.length) })}
-						<button class="float-right font-normal text-link normal-case hover:underline" onclick={() => act('unstage', '.')}>{t.minus_all()}</button>
+						<button class="float-right font-medium text-link normal-case hover:underline" onclick={() => act('unstage', '.')}>{t.minus_all()}</button>
 					</div>
 					<div
-						class="min-h-[30px] {dragOver === 's' ? 'bg-[#1c2a36] outline-2 -outline-offset-2 outline-blue outline-dashed' : ''}"
+						class="min-h-[32px] py-1 {dragOver === 's' ? 'mx-1 rounded-md bg-link-bg outline-1 -outline-offset-2 outline-link outline-dashed' : ''}"
 						role="list"
 						ondragover={(e) => {
 							e.preventDefault();
@@ -425,14 +430,14 @@
 						ondrop={(e) => drop(e, 's')}
 						data-zone="s"
 					>
-						{#each staged as { f, i } (f.file)}{@render fileRow(f, i, 's')}{:else}<div class="px-2.5 py-1.5 text-xs text-dim-2">{t.drop_to_stage()}</div>{/each}
+						{#each staged as { f, i } (f.file)}{@render fileRow(f, i, 's')}{:else}<div class="px-3 py-1.5 text-xs text-dim-2">{t.drop_to_stage()}</div>{/each}
 					</div>
-					<div class="bg-[#252526] px-2.5 py-1.5 text-[11px] font-semibold tracking-[.06em] text-[#bbb] uppercase">
-						{t.changes({ count: String(unstaged.length) })} <span class="font-normal text-[#888] normal-case">· {wt.branch}</span>
-						<button class="float-right font-normal text-link normal-case hover:underline" onclick={() => act('stage', '.')}>{t.plus_all()}</button>
+					<div class="border-y border-line/80 bg-panel/95 px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-dim uppercase">
+						{t.changes({ count: String(unstaged.length) })} <span class="font-normal text-dim-2 normal-case">· {wt.branch}</span>
+						<button class="float-right font-medium text-link normal-case hover:underline" onclick={() => act('stage', '.')}>{t.plus_all()}</button>
 					</div>
 					<div
-						class="min-h-[30px] {dragOver === 'u' ? 'bg-[#1c2a36] outline-2 -outline-offset-2 outline-blue outline-dashed' : ''}"
+						class="min-h-[32px] py-1 {dragOver === 'u' ? 'mx-1 rounded-md bg-link-bg outline-1 -outline-offset-2 outline-link outline-dashed' : ''}"
 						role="list"
 						ondragover={(e) => {
 							e.preventDefault();
@@ -442,53 +447,55 @@
 						ondrop={(e) => drop(e, 'u')}
 						data-zone="u"
 					>
-						{#each unstaged as { f, i } (f.file)}{@render fileRow(f, i, 'u')}{:else}<div class="px-2.5 py-1.5 text-xs text-dim-2">{t.no_local_changes()}</div>{/each}
+						{#each unstaged as { f, i } (f.file)}{@render fileRow(f, i, 'u')}{:else}<div class="px-3 py-1.5 text-xs text-dim-2">{t.no_local_changes()}</div>{/each}
 					</div>
 				{/if}
 			</div>
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-			<div class="h-1.5 flex-none cursor-row-resize bg-[#3c3c3c] hover:bg-blue" role="separator" onmousedown={startSplit}></div>
+			<div class="h-1 flex-none cursor-row-resize bg-line transition-colors hover:bg-blue" role="separator" onmousedown={startSplit}></div>
 			<div class="min-h-10 flex-1 overflow-auto" data-graph>
-				<div class="sticky top-0 z-[1] border-b border-line-2 bg-[#252526] px-2.5 py-1.5 text-[11px] font-semibold tracking-[.06em] text-[#bbb] uppercase">
+				<div class="sticky top-0 z-[1] flex items-center border-b border-line bg-panel/95 px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-dim uppercase backdrop-blur-sm">
 					{t.graph()}
-					<button class="float-right font-normal text-link normal-case hover:underline" title={t.all_branches_tip()} onclick={() => settings.set('allb', allb ? '0' : '1')}>{allb ? '☑' : '☐'} {t.all_branches()}</button>
+					<button class="ml-auto inline-flex items-center gap-1 font-medium text-link normal-case hover:underline" title={t.all_branches_tip()} onclick={() => settings.set('allb', allb ? '0' : '1')}>
+						{#if allb}<CheckSquare class="size-3.5" />{:else}<Square class="size-3.5" />{/if}{t.all_branches()}
+					</button>
 				</div>
 				{#if wt.files.length}
-					<button class="row flex h-11 w-full cursor-pointer items-center text-left whitespace-nowrap hover:bg-[#2d2d2d] {selRow === 'wip' ? 'bg-[#2d2d2d]' : ''}" onclick={showWip} data-wip>
+					<button class="row flex h-11 w-full cursor-pointer items-center text-left whitespace-nowrap transition-colors hover:bg-hover {selRow === 'wip' ? 'bg-sel' : ''}" onclick={showWip} data-wip>
 						<svg class="block flex-none" width={graph.width} height={ROW_H}>
-							<path d="M{laneX(headLane)} {ROW_H / 2}L{laneX(headLane)} {ROW_H}" stroke="#888" stroke-width="2" stroke-dasharray="3 3" fill="none" />
-							<circle cx={laneX(headLane)} cy={ROW_H / 2} r="5" fill="#1e1e1e" stroke="#e2c08d" stroke-width="2" stroke-dasharray="3 2" />
+							<path d="M{laneX(headLane)} {ROW_H / 2}L{laneX(headLane)} {ROW_H}" stroke="#64748b" stroke-width="2" stroke-dasharray="3 3" fill="none" />
+							<circle cx={laneX(headLane)} cy={ROW_H / 2} r="5" fill="var(--color-panel-2)" stroke="var(--color-warn-text)" stroke-width="2" stroke-dasharray="3 2" />
 						</svg>
-						<div class="min-w-0 flex-1 pr-2">
-							<div class="truncate text-warn">{t.local_changes({ count: String(wt.files.length) })}</div>
-							<div class="truncate text-[11px] text-[#888]">{t.not_committed({ branch: wt.branch })}</div>
+						<div class="min-w-0 flex-1 pr-3">
+							<div class="truncate text-[12.5px] font-medium text-warn">{t.local_changes({ count: String(wt.files.length) })}</div>
+							<div class="truncate text-[11px] text-dim">{t.not_committed({ branch: wt.branch })}</div>
 						</div>
 					</button>
 				{/if}
 				{#each graph.rows as r (r.c.hash)}
-					<button class="row flex h-11 w-full cursor-pointer items-center text-left whitespace-nowrap hover:bg-[#2d2d2d] {selRow === r.c.hash ? 'bg-[#2d2d2d]' : ''}" onclick={() => showCommit(r.c.hash)} data-h={r.c.hash}>
+					<button class="row flex h-11 w-full cursor-pointer items-center text-left whitespace-nowrap transition-colors hover:bg-hover {selRow === r.c.hash ? 'bg-sel' : ''}" onclick={() => showCommit(r.c.hash)} data-h={r.c.hash}>
 						<svg class="block flex-none" width={graph.width} height={ROW_H}>
 							{#each rowPaths(r) as p, k (k)}<path d={p.d} stroke={p.color} fill="none" stroke-width="2" />{/each}
-							<circle cx={laneX(r.i)} cy={ROW_H / 2} r="5" fill={laneColor(r.i)} stroke="#1e1e1e" stroke-width="2" />
+							<circle cx={laneX(r.i)} cy={ROW_H / 2} r="5" fill={laneColor(r.i)} stroke="var(--color-panel-2)" stroke-width="2" />
 						</svg>
-						<div class="min-w-0 flex-1 pr-2">
+						<div class="min-w-0 flex-1 pr-3">
 							<div class="flex items-center gap-1.5">
-								<span class="truncate">{r.c.subject}</span>
+								<span class="truncate text-[12.5px] text-foreground">{r.c.subject}</span>
 								<span class="flex-none">
-									{#each r.c.refs as f (f)}<span class="mr-1 rounded-[3px] px-1 text-[11px] {f.includes('tag:') ? 'bg-[#8a6d1f]' : 'bg-blue'}">{f.replace('HEAD -> ', '● ')}</span>{/each}
+									{#each r.c.refs as f (f)}<span class="mr-1 rounded-full px-1.5 py-px text-[10px] font-medium text-white {f.includes('tag:') ? 'bg-amber-600/80' : 'bg-blue/90'}">{f.replace('HEAD -> ', '● ')}</span>{/each}
 								</span>
 							</div>
-							<div class="truncate text-[11px] text-[#888]">{r.c.author} · {r.c.date} · {r.c.hash.slice(0, 7)}</div>
+							<div class="truncate text-[11px] text-dim tabular-nums">{r.c.author} · {r.c.date} · <span class="font-mono">{r.c.hash.slice(0, 7)}</span></div>
 						</div>
 					</button>
 				{/each}
 			</div>
 		</div>
-		<div class="min-w-0 flex-1 overflow-hidden border-l border-line-2" data-detail>
+		<div class="min-w-0 flex-1 overflow-hidden border-l border-line bg-background" data-detail>
 			{#if diff}
 				<DiffView bind:this={diffView} text={diff.text} {mode} file={diff.file} selectable={diff.selectable} onopen={openVsc} />
 			{:else}
-				<div class="flex h-full items-center justify-center p-6 text-center text-sm text-[#6b6b6b]">{note === 'created' ? t.commit_created() : t.select_file_or_commit()}</div>
+				<div class="flex h-full items-center justify-center p-6 text-center text-[13px] text-dim-2">{note === 'created' ? t.commit_created() : t.select_file_or_commit()}</div>
 			{/if}
 		</div>
 	</div>
@@ -496,12 +503,20 @@
 
 <style>
 	.gbtn {
-		background: #3a3a3a;
-		color: #ddd;
-		border: 1px solid #555;
-		padding: 5px 10px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: 32px;
+		border-radius: 6px;
+		border: 1px solid var(--color-line-2);
+		background: var(--secondary);
+		color: var(--foreground);
+		padding: 0 10px;
+		font-size: 12px;
+		font-weight: 500;
+		transition: background-color 150ms, border-color 150ms;
 	}
 	.gbtn:hover:not(:disabled) {
-		background: #484848;
+		background: var(--color-hover-2);
 	}
 </style>

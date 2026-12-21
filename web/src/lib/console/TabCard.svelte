@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import X from '@lucide/svelte/icons/x';
 	import { t } from '#lib/i18n.svelte.js';
 	import { fmtDur } from '#lib/format.js';
 	import { con } from './store.svelte.js';
@@ -14,24 +16,24 @@
 	const look = $derived(
 		tab.working
 			? active
-				? 'border-[#6b5324] border-l-warn bg-[#332b1c]'
-				: 'border-transparent border-l-warn bg-[#2b2518]'
+				? 'bg-amber-500/[0.16]'
+				: 'bg-amber-500/[0.08] hover:bg-amber-500/[0.12]'
 			: unr
 				? active
-					? 'border-[#444] border-l-link bg-[#21313e]'
-					: 'border-transparent border-l-link bg-[#1a2630]'
+					? 'bg-sel'
+					: 'bg-link/[0.06] hover:bg-link/[0.11]'
 				: active
-					? 'border-[#444] border-l-transparent bg-sel'
-					: 'border-transparent hover:bg-[#282828]'
+					? 'bg-sel text-foreground'
+					: 'hover:bg-hover'
 	);
 	const dot = $derived(
-		tab.working ? 'bg-warn animate-pulse' : tab.unread ? 'bg-link shadow-[0_0_0_2px_#4fc1ff55]' : tab.status === 'on' ? 'bg-ok' : tab.status === 'err' ? 'bg-err' : 'bg-[#888]'
+		tab.working ? 'bg-warn animate-pulse' : tab.unread ? 'bg-link shadow-[0_0_0_2px_rgba(68,147,248,0.28)]' : tab.status === 'on' ? 'bg-ok' : tab.status === 'err' ? 'bg-err' : 'bg-dim-2'
 	);
-	const btn = 'flex-none rounded-[3px] px-1 text-[13px] text-[#999] opacity-45 group-hover:opacity-100 hover:bg-[#444] hover:text-white';
+	const btn = 'flex size-5 flex-none items-center justify-center rounded-md text-dim transition-colors hover:bg-hover-2 hover:text-foreground';
 </script>
 
 <div
-	class="group relative flex cursor-pointer items-center gap-2 rounded-md border border-l-[3px] px-2 py-1.5 {look}"
+	class="group relative flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 transition-colors {look}"
 	role="button"
 	tabindex="-1"
 	onclick={() => con.selectTab(tab.id)}
@@ -42,22 +44,24 @@
 >
 	<div class="relative size-6 flex-none">
 		<AgentIcon kind={tab.kind} />
-		<span class="absolute -right-0.5 -bottom-0.5 z-[2] size-[9px] rounded-full border-2 border-[#1f1f1f] {dot}" data-status={tab.status}></span>
+		<span class="absolute -right-0.5 -bottom-0.5 z-[2] size-[9px] rounded-full border-2 {active && !tab.working ? 'border-sel' : 'border-card'} {dot}" data-status={tab.status}></span>
 	</div>
 	<div class="min-w-0 flex-1">
 		{#if renaming}
 			<InlineEdit value={tab.title} onsave={(v) => con.renameTab(tab.id, v)} ondone={() => (con.renaming = null)} />
 		{:else}
-			<div class="truncate text-[12.5px] font-medium {tab.working ? 'text-warn-text' : unr ? 'text-link' : 'text-[#eee]'}" data-title>{tab.title}</div>
+			<div class="truncate text-[12.5px] font-medium {tab.working ? 'text-warn-text' : unr ? 'text-link' : 'text-foreground'}" data-title>{tab.title}</div>
 		{/if}
 	</div>
 	{#if tab.working}
-		<span class="spin"></span><span class="flex-none rounded bg-[#e2c08d22] px-[5px] py-px text-[10px] font-semibold text-warn-text" data-running
+		<span class="spin"></span><span class="flex-none rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-semibold text-warn-text tabular-nums" data-running
 			>{tab.runSec ? t.running_for({ time: fmtDur(tab.runSec) }) : t.running()}</span
 		>
 	{:else if unr}
-		<span class="flex-none rounded bg-[#4fc1ff22] px-[5px] py-px text-[10px] font-semibold text-link" data-done>{t.done()}</span>
+		<span class="flex-none rounded-full bg-link-bg px-1.5 py-px text-[10px] font-semibold text-link" data-done>{t.done()}</span>
 	{/if}
-	<button class={btn} title={t.rename_session()} onclick={(e) => (e.stopPropagation(), (con.renaming = { kind: 'tab', id: tab.id }))}>✎</button>
-	<button class={btn} title={t.close()} onclick={(e) => (e.stopPropagation(), con.closeTab(tab.id))} data-close>×</button>
+	<span class="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5 rounded-md pl-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 {active && !tab.working ? 'bg-sel/95 shadow-[-8px_0_10px_var(--color-sel)]' : 'bg-hover/95 shadow-[-8px_0_10px_var(--color-hover)]'}">
+		<button class={btn} title={t.rename_session()} onclick={(e) => (e.stopPropagation(), (con.renaming = { kind: 'tab', id: tab.id }))}><Pencil class="size-3" /></button>
+		<button class={btn} title={t.close()} onclick={(e) => (e.stopPropagation(), con.closeTab(tab.id))} data-close><X class="size-3.5" /></button>
+	</span>
 </div>

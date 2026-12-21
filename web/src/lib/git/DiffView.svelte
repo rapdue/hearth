@@ -76,13 +76,13 @@
 	<td class="c {k}">{@html hl(s, lang)}</td>
 {/snippet}
 
-<div bind:this={box} class="h-full overflow-auto font-mono text-xs">
+<div bind:this={box} class="h-full overflow-auto bg-background font-mono text-xs">
 	{#if !rows.length}
-		<div class="flex h-full items-center justify-center p-6 text-sm text-[#6b6b6b]">{text.trim() || t.no_text_diff()}</div>
+		<div class="flex h-full items-center justify-center p-6 text-[13px] text-dim-2">{text.trim() || t.no_text_diff()}</div>
 	{:else}
 		<table class="sbs">
 			<colgroup>
-				{#if mode === 'uni'}<col style="width:46px" /><col style="width:46px" /><col />{:else}<col style="width:46px" /><col /><col style="width:46px" /><col />{/if}
+				{#if mode === 'uni'}<col style="width:48px" /><col style="width:48px" /><col />{:else}<col style="width:48px" /><col /><col style="width:48px" /><col />{/if}
 			</colgroup>
 			<tbody>
 				{#each rows as r, i (i)}
@@ -135,82 +135,110 @@
 		white-space: pre-wrap;
 		word-break: break-all;
 		vertical-align: top;
-		padding: 0 4px;
 	}
 	.n {
 		text-align: right;
-		color: #666;
+		color: var(--color-dim-2);
 		user-select: none;
+		font-variant-numeric: tabular-nums;
+		padding: 0 8px 0 4px;
+		line-height: 1.5;
+	}
+	.c {
+		padding: 0 8px;
+		line-height: 1.5;
 	}
 	.a {
-		background: #1e4620;
+		background: color-mix(in srgb, var(--color-ok) 14%, transparent);
+	}
+	.n.a {
+		background: color-mix(in srgb, var(--color-ok) 22%, transparent);
+		color: var(--color-ok);
 	}
 	.r {
-		background: #5a1d1d;
+		background: color-mix(in srgb, var(--color-err) 14%, transparent);
+	}
+	.n.r {
+		background: color-mix(in srgb, var(--color-err) 22%, transparent);
+		color: var(--color-err);
 	}
 	.e {
-		background: repeating-linear-gradient(135deg, #2a2a2a 0 3px, #1e1e1e 3px 6px);
+		background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 4px, transparent 4px 8px);
 	}
 	.mid {
-		border-left: 1px solid #333;
+		border-left: 1px solid var(--color-line);
 	}
 	.fh {
-		background: #252526;
-		padding: 8px 12px !important;
-		font: 600 13px system-ui, sans-serif;
-		border-bottom: 1px solid #333;
-		border-top: 1px solid #333;
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: var(--card);
+		padding: 9px 14px !important;
+		font: 600 12.5px system-ui, sans-serif;
+		border-bottom: 1px solid var(--color-line);
+		border-top: 1px solid var(--color-line);
 		white-space: normal !important;
 	}
 	.fh b {
-		color: #e8e8e8;
+		color: var(--foreground);
 	}
 	.meta {
-		color: #888;
+		color: var(--color-dim);
 		margin-left: 10px;
 		font-weight: 400;
 	}
 	.tag2 {
 		font-size: 10px;
-		padding: 1px 6px;
-		border-radius: 3px;
+		font-weight: 600;
+		padding: 1.5px 7px;
+		border-radius: 9999px;
 		margin-right: 8px;
-		color: #fff;
 		letter-spacing: 0.04em;
 	}
 	.NEW {
-		background: #2e7d32;
+		background: color-mix(in srgb, var(--color-ok) 18%, transparent);
+		color: var(--color-ok);
+		border: 1px solid color-mix(in srgb, var(--color-ok) 32%, transparent);
 	}
 	.DELETED {
-		background: #b3261e;
+		background: color-mix(in srgb, var(--color-err) 18%, transparent);
+		color: var(--color-err);
+		border: 1px solid color-mix(in srgb, var(--color-err) 32%, transparent);
 	}
 	.RENAMED {
-		background: #0e639c;
+		background: color-mix(in srgb, var(--color-link) 18%, transparent);
+		color: var(--color-link);
+		border: 1px solid color-mix(in srgb, var(--color-link) 32%, transparent);
 	}
 	.sec {
-		background: #1b2a3a;
-		color: #4fc1ff;
-		padding: 4px 12px !important;
-		font: 600 11px system-ui, sans-serif;
+		background: var(--color-sel);
+		color: var(--color-link);
+		padding: 5px 14px !important;
+		font: 600 10.5px system-ui, sans-serif;
 		letter-spacing: 0.06em;
 	}
 	.hk {
-		background: #252a33;
-		color: #6a8aa6;
-		padding: 1px 12px !important;
+		background: var(--color-panel-2);
+		color: var(--color-dim);
+		padding: 2px 14px !important;
 		font-size: 11px;
+		border-top: 1px solid var(--color-line);
+		border-bottom: 1px solid var(--color-line);
 	}
 	.vsc {
 		float: right;
-		font: 400 12px system-ui, sans-serif;
-		color: #4fc1ff;
+		font: 500 11.5px system-ui, sans-serif;
+		color: var(--color-link);
 		text-decoration: none;
-		border: 1px solid #3c5a70;
-		border-radius: 3px;
-		padding: 2px 8px;
+		background: var(--color-link-bg);
+		border: 1px solid var(--color-link-border);
+		border-radius: 6px;
+		padding: 2px 9px;
+		transition: all 150ms;
 	}
 	.vsc:hover {
-		background: #0e639c;
+		background: var(--color-blue);
+		border-color: var(--color-blue);
 		color: #fff;
 	}
 	tr.pick {
@@ -218,11 +246,11 @@
 	}
 	tr.ln-sel td {
 		box-shadow:
-			inset 0 1px 0 #0e639c,
-			inset 0 -1px 0 #0e639c;
+			inset 0 1px 0 var(--color-link),
+			inset 0 -1px 0 var(--color-link);
 	}
 	tr.ln-sel td.n {
-		background: #0e639c;
+		background: var(--color-blue);
 		color: #fff;
 	}
 </style>

@@ -12,12 +12,18 @@
 	import ArrowDownUp from '@lucide/svelte/icons/arrow-down-wide-narrow';
 	import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+	import Plus from '@lucide/svelte/icons/plus';
+	import RotateCw from '@lucide/svelte/icons/rotate-cw';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { t } from '#lib/i18n.svelte.js';
 	import { isPath } from '#lib/format.js';
 	import { settings } from '#lib/settings.svelte.js';
+	import { THEMES, resolveTheme } from '#lib/themes.js';
 	import GitView from '#lib/git/GitView.svelte';
 	import { con } from './store.svelte.js';
 	import { menu } from './menu.svelte.js';
+	import AgentIcon from './AgentIcon.svelte';
 	import Sections from './Sections.svelte';
 	import Menus from './Menus.svelte';
 	import UsageBox from './UsageBox.svelte';
@@ -154,11 +160,16 @@
 	$effect(() => {
 		if (view === 'term') untrack(() => requestAnimationFrame(() => con.cur?.fitNow()));
 	});
+	// Live-update xterm colors whenever the UI theme changes.
+	$effect(() => {
+		const theme = THEMES[resolveTheme(settings.get('theme'))].xterm;
+		for (const tab of con.tabs) tab.term.options.theme = theme;
+	});
 
-	const tib = 'flex size-7 items-center justify-center rounded-[5px] text-[#8a8a8a] hover:bg-hover-2 hover:text-[#e0e0e0]';
-	const tibOn = 'bg-[#263849] !text-link';
-	const sbtn = 'flex h-[30px] w-[30px] flex-none items-center justify-center rounded-md border border-[#353535] bg-field text-[#9a9a9a] hover:border-[#4a4a4a] hover:text-[#e0e0e0]';
-	const hbtn = 'h-[26px] rounded-[5px] border border-[#3c3c3c] bg-[#2a2a2a] px-2.5 text-xs text-[#ddd] hover:bg-[#333]';
+	const tib = 'flex size-7 items-center justify-center rounded-md text-dim transition-colors hover:bg-hover-2 hover:text-foreground';
+	const tibOn = 'bg-link-bg !text-link ring-1 ring-link-border';
+	const sbtn = 'flex size-8 flex-none items-center justify-center rounded-lg border border-line-2/80 bg-field text-dim transition-colors hover:border-line-2 hover:bg-hover-2 hover:text-foreground';
+	const hbtn = 'inline-flex h-7 items-center gap-1.5 rounded-md border border-line-2 bg-secondary px-2.5 text-[11.5px] font-medium text-foreground/90 transition-colors hover:bg-hover-2 hover:text-foreground';
 </script>
 
 <svelte:window onfocus={onFocus} onkeydowncapture={onKey} />
@@ -167,9 +178,9 @@
 
 <div class="flex h-full {dragging ? 'cursor-col-resize select-none' : ''}">
 	<aside class="flex w-[270px] min-w-[190px] flex-none flex-col border-r border-line bg-panel" style:width={sideW || undefined} data-side>
-		<div class="flex flex-none items-center gap-0.5 px-2 pt-2 pb-1">
-			<button class="mr-auto flex items-center gap-1.5 rounded px-1 py-0.5 text-[13px] font-semibold text-[#e8e8e8]" title="Hearth" onclick={() => (logoOpen = true)}>
-				<img src="/favicon.svg" alt="" class="size-[18px]" />Hearth{#if settings.env.version}<span class="text-[10.5px] font-normal text-dim-2">v{settings.env.version}</span>{/if}
+		<div class="flex flex-none items-center gap-0.5 border-b border-line/80 px-2.5 pt-2.5 pb-2">
+			<button class="group mr-auto flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13.5px] font-semibold tracking-tight text-foreground transition-colors hover:bg-hover/80" title="Hearth" onclick={() => (logoOpen = true)}>
+				<img src="/favicon.svg" alt="" class="size-[18px] drop-shadow-[0_0_6px_rgba(249,115,22,0.35)] transition-transform group-hover:scale-105" />Hearth{#if settings.env.version}<span class="rounded bg-field px-1 py-px font-mono text-[10px] font-normal text-dim-2">v{settings.env.version}</span>{/if}
 			</button>
 			<button class="{tib} {sidePage === 'folders' ? tibOn : ''}" title={t.folders()} onclick={() => toggle('folders')} data-nav="folders"><FolderIcon class="size-4" /></button>
 			<a class={tib} href="/analytics" title={t.analytics_tip()} data-nav="analytics"><ChartBar class="size-4" /></a>
@@ -178,9 +189,27 @@
 				{#if con.notifyOn}<Bell class="size-4" />{:else}<BellOff class="size-4" />{/if}
 			</button>
 			<button class="{tib} {sidePage === 'settings' ? tibOn : ''}" title={t.settings()} onclick={() => toggle('settings')} data-nav="settings"
-				><span class="relative"><Cog class="size-4" />{#if con.appOutdated || con.outdatedClis}<span class="absolute -top-0.5 -right-0.5 size-[7px] rounded-full bg-warn" title={con.appOutdated ? t.hearth_update_available({ version: con.appUpdate?.ready || con.appUpdate?.latest || '' }) : t.updates_available({ count: String(con.outdatedClis) })} data-updates-dot></span>{/if}</span></button
+				><span class="relative"><Cog class="size-4" />{#if con.appOutdated || con.outdatedClis}<span class="absolute -top-0.5 -right-0.5 size-[7px] rounded-full bg-warn ring-2 ring-panel" title={con.appOutdated ? t.hearth_update_available({ version: con.appUpdate?.ready || con.appUpdate?.latest || '' }) : t.updates_available({ count: String(con.outdatedClis) })} data-updates-dot></span>{/if}</span></button
 			>
 		</div>
+		{#if con.appUpdate?.ready}
+			<!-- downloaded: one click installs it and starts Hearth again -->
+			<button
+				class="mx-2.5 mt-2 flex flex-none items-center gap-2 rounded-lg border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-left text-[12px] text-warn transition-colors hover:bg-warn/20"
+				title={t.hearth_ready({ version: con.appUpdate.ready })}
+				onclick={() => con.installAppUpdate()}
+				data-app-relaunch><RefreshCw class="size-3.5 flex-none" /><span class="truncate">{t.update_relaunch()}</span><span class="ml-auto font-mono text-[10px] opacity-80">v{con.appUpdate.ready}</span></button
+			>
+		{:else if con.appOutdated && con.appUpdate && con.appUpdate.mode !== 'auto'}
+			<!-- portable or browser: no self-update, the release page has the download -->
+			<a
+				class="mx-2.5 mt-2 flex flex-none items-center gap-2 rounded-lg border border-warn/40 bg-warn/10 px-2.5 py-1.5 text-[12px] text-warn transition-colors hover:bg-warn/20"
+				href={con.appUpdate.url}
+				target="_blank"
+				rel="noopener"
+				data-app-release><span class="truncate">{t.hearth_update_available({ version: con.appUpdate.latest })}</span><span class="ml-auto">↗</span></a
+			>
+		{/if}
 
 		{#if sidePage === 'history'}
 			<HistoryPage onback={() => go('', con.gitRepo)} />
@@ -189,12 +218,12 @@
 		{:else if sidePage === 'settings'}
 			<SettingsPage onback={() => go('', con.gitRepo)} bind:sideW />
 		{:else}
-			<div class="flex flex-none items-center gap-1.5 px-2 pt-1 pb-1">
+			<div class="flex flex-none items-center gap-1.5 px-2.5 pt-2 pb-2">
 				<div class="relative min-w-0 flex-1">
-					<Search class="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-dim-2" />
+					<Search class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-dim-2" />
 					<input
 						bind:value={query}
-						class="h-[30px] w-full rounded-md border border-[#353535] bg-field pr-2 pl-7 text-[12.5px] text-[#ddd] outline-none placeholder:text-dim-2 focus:border-blue"
+						class="h-8 w-full rounded-lg border border-line-2/80 bg-field pr-2.5 pl-8 text-[12.5px] text-foreground transition-colors outline-none placeholder:text-dim-2 focus:border-ring focus:bg-background focus:ring-2 focus:ring-ring/20"
 						placeholder={t.search_placeholder()}
 						onkeydown={onQueryKey}
 						data-q
@@ -203,10 +232,10 @@
 				<button class={sbtn} title={allCol ? t.expand_all() : t.collapse_all()} onclick={() => con.toggleAll(keys)} data-colb>
 					{#if allCol}<ChevronsUpDown class="size-4" />{:else}<ChevronsDownUp class="size-4" />{/if}
 				</button>
-				<button class="{sbtn} {con.sortMode !== 'fixed' ? '!text-link' : ''}" title="{t.sort_sections()}: {con.sortMode === 'alpha' ? t.sort_alpha() : con.sortMode === 'done' ? t.sort_done() : t.sort_fixed()}" onclick={(e) => menu.toggle({ type: 'sort', anchor: e.currentTarget })} data-sortb>
+				<button class="{sbtn} {con.sortMode !== 'fixed' ? 'border-link-border bg-link-bg !text-link' : ''}" title="{t.sort_sections()}: {con.sortMode === 'alpha' ? t.sort_alpha() : con.sortMode === 'done' ? t.sort_done() : t.sort_fixed()}" onclick={(e) => menu.toggle({ type: 'sort', anchor: e.currentTarget })} data-sortb>
 					<ArrowDownUp class="size-4" />
 				</button>
-				<button class="h-[30px] w-[30px] flex-none rounded-md bg-blue text-lg leading-none text-white hover:bg-blue-hover" title={t.new_console_tip()} onclick={(e) => menu.toggle({ type: 'new', cwd: topDir(), anchor: e.currentTarget })} data-newb>+</button>
+				<button class="flex size-8 flex-none items-center justify-center rounded-md bg-blue text-white transition-colors hover:bg-blue-hover" title={t.new_console_tip()} aria-label={t.new_console_tip()} onclick={(e) => menu.toggle({ type: 'new', cwd: topDir(), anchor: e.currentTarget })} data-newb><Plus class="size-4" /></button>
 			</div>
 			<PageBar />
 			<Sections {groups} bind:query />
@@ -214,16 +243,29 @@
 		<UsageBox />
 	</aside>
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<div class="w-1 flex-none cursor-col-resize hover:bg-blue {dragging ? 'bg-blue' : ''}" title={t.drag_resize()} role="separator" aria-orientation="vertical" onmousedown={startResize} ondblclick={() => (sideW = '')} data-split></div>
+	<div class="w-1 flex-none cursor-col-resize transition-colors hover:bg-blue/70 {dragging ? 'bg-blue' : ''}" title={t.drag_resize()} role="separator" aria-orientation="vertical" onmousedown={startResize} ondblclick={() => (sideW = '')} data-split></div>
 
-	<main class="flex min-w-0 flex-1 flex-col" data-main={view}>
-		<header class="flex flex-none items-center gap-2 border-b border-line bg-panel px-2.5 py-1.5 {view === 'term' ? '' : 'hidden'}">
-			<button class={hbtn} onclick={() => con.restartTab()} data-restart>{t.restart()}</button>
-			<button class={hbtn} onclick={() => con.cur?.term.clear()}>{t.clear()}</button>
-			<span class="ml-auto text-xs {con.cur?.status === 'on' ? 'text-ok' : con.cur?.status === 'err' ? 'text-err' : 'text-dim'}" data-st>{statusText}</span>
+	<main class="flex min-w-0 flex-1 flex-col bg-background" data-main={view}>
+		<header class="flex flex-none items-center gap-2 border-b border-line bg-background px-3 py-1.5 {view === 'term' ? '' : 'hidden'}">
+			{#if con.cur}
+				<div class="flex min-w-0 items-center gap-2">
+					<AgentIcon kind={con.cur.kind} size={18} />
+					<span class="truncate text-[12.5px] font-medium tracking-tight text-foreground">{con.cur.title}</span>
+					<span class="hidden truncate font-mono text-[11px] text-dim-2 sm:inline" title={con.cur.cwd}>{con.cur.cwd}</span>
+				</div>
+			{/if}
+			<div class="ml-auto flex flex-none items-center gap-1.5">
+				<button class={hbtn} onclick={() => con.restartTab()} data-restart><RotateCw class="size-3.5 text-dim" />{t.restart()}</button>
+				<button class={hbtn} onclick={() => con.cur?.term.clear()}><Trash2 class="size-3.5 text-dim" />{t.clear()}</button>
+				<span class="mx-0.5 h-3.5 w-px bg-line-2"></span>
+				<span class="inline-flex items-center gap-1.5 rounded-full border border-line bg-field px-2.5 py-0.5 text-[11px] font-medium {con.cur?.status === 'on' ? 'text-ok' : con.cur?.status === 'err' ? 'text-err' : 'text-dim'}">
+					<span class="size-1.5 rounded-full {con.cur?.status === 'on' ? 'bg-ok shadow-[0_0_6px_rgba(52,211,153,0.6)]' : con.cur?.status === 'err' ? 'bg-err' : 'bg-dim-2'}"></span>
+					<span data-st>{statusText}</span>
+				</span>
+			</div>
 		</header>
 		<div
-			class="relative min-h-0 flex-1 bg-[#141414] p-1.5 {view === 'term' ? '' : 'hidden'}"
+			class="relative min-h-0 flex-1 bg-background px-2.5 py-2 {view === 'term' ? '' : 'hidden'}"
 			role="presentation"
 			bind:this={wrap}
 			ondragover={(e) => e.dataTransfer?.types?.includes('Files') && e.preventDefault()}
@@ -236,7 +278,10 @@
 			data-wrap
 		></div>
 		{#if view === 'empty'}
-			<div class="m-auto text-dim-2" data-empty>{t.no_console()}</div>
+			<div class="m-auto flex flex-col items-center gap-3 text-center">
+				<img src="/favicon.svg" alt="" class="size-10 opacity-80" />
+				<div class="text-[13px] text-dim" data-empty>{t.no_console()}</div>
+			</div>
 		{/if}
 		{#if con.gitRepo}
 			<div class="min-h-0 flex-1 {view === 'git' ? '' : 'hidden'}">
@@ -252,7 +297,7 @@
 <Menus />
 
 {#if logoOpen}
-	<button class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-[#000c] text-[40px] font-semibold text-[#eee]" onclick={() => (logoOpen = false)} data-logo>
-		<img src="/favicon.svg" alt="" class="size-40" />Hearth
+	<button class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/75 text-[40px] font-semibold tracking-tight text-foreground backdrop-blur-md" onclick={() => (logoOpen = false)} data-logo>
+		<img src="/favicon.svg" alt="" class="size-40 drop-shadow-[0_0_48px_rgba(249,115,22,0.45)]" />Hearth
 	</button>
 {/if}
