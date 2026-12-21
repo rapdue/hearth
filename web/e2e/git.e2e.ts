@@ -35,3 +35,24 @@ test('/git?repo= opens the git view in the console', async ({ page }) => {
 	await expect(page).toHaveURL(/\/\?git=/);
 	await expect(page.locator('[data-main=git]')).toBeVisible();
 });
+
+test('folders view: green only once a commit made elsewhere is committed and pushed', async ({ page }) => {
+	const { dir, git } = demoRepo();
+	const remote = tempDir('remote');
+	git('init', '-q', '--bare', remote);
+	git('remote', 'add', 'origin', remote);
+	git('push', '-q', '-u', 'origin', 'main');
+	await page.goto('/folders');
+	const input = page.locator('[data-page=folders] input');
+	await input.fill(path.dirname(dir));
+	await input.press('Enter');
+	const row = page.locator(`[data-page=folders] [data-path$="${path.basename(dir)}"]`);
+	await expect(row).toHaveClass(/text-repo/);
+
+	git('commit', '-q', '-am', 'Second commit');
+	await expect(row).toContainText('↑1', { timeout: 15_000 });
+	await expect(row).toHaveClass(/text-repo/);
+
+	git('push', '-q');
+	await expect(row).toHaveClass(/text-ok/, { timeout: 15_000 });
+});

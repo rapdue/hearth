@@ -121,7 +121,7 @@ const api = {
     await latestRelease(true);
     return appUpdater.check();
   },
-  settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: DEFAULT_SHELL, server: SERVER_ID, version: VERSION, systemDir: systemDir(), app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
+  settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: WIN && winPowerShell() === 'powershell.exe' ? 'powershell' : DEFAULT_SHELL, server: SERVER_ID, version: VERSION, systemDir: systemDir(), app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
   savesettings(p) { return getStore().saveSettings(p); },
   // Desktop app only (its server has a token): open or close browser access.
   async browseraccess(p) {
@@ -188,6 +188,8 @@ const api = {
         ch.files = lines.slice(0, 15).map(l => l.slice(0, 2).replace(/ /g, '·') + ' ' + l.slice(3));
         ch.more = Math.max(0, lines.length - 15);
         d.dirty = lines.length > 0; d.changes = ch;
+        // Without an upstream (or with a deleted one) there is no proof that anything was pushed.
+        ch.upstream = head.includes('...') && !head.includes('[gone]') && !head.startsWith('## No commits yet');
       } catch (e) { d.repo = false; d.gitError = String(e.message || e).split('\n').find(l => l.trim()) || 'git error'; }
     }));
     return { path: p, parent, isRepo: fs.existsSync(path.join(p, '.git')), dirs };

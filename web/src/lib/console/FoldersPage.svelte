@@ -12,7 +12,7 @@
 	import { revealPath } from './actions.js';
 
 	// Folder tree: repos show their git state; click a repo for the git view, a folder to go in.
-	type Changes = { mod: number; add: number; del: number; untracked: number; ahead: number; behind: number; files: string[]; more: number };
+	type Changes = { mod: number; add: number; del: number; untracked: number; ahead: number; behind: number; upstream: boolean; files: string[]; more: number };
 	type Dir = { name: string; path: string; repo: boolean; dirty?: boolean; changes?: Changes; gitError?: string };
 	let { onback }: { onback: () => void } = $props();
 	let root = $state(localStorage.dirLast ?? settings.homeDir());
@@ -21,29 +21,53 @@
 	let err = $state('');
 	let input: HTMLInputElement;
 
-	async function load() {
-		const p = root.trim();
-		localStorage.dirLast = p;
-		dirs = null;
-		err = '';
+	// The folder on screen (the input may already hold the next one) and the newest request.
+	let shown = '';
+	let seq = 0;
+	let busy = false;
+
+	/** `silent`: the auto-refresh, which keeps the list on screen and ignores a failed round. */
+	async function load(silent = false) {
+		const p = silent ? shown : root.trim();
+		const n = ++seq;
+		if (!silent) {
+			shown = localStorage.dirLast = p;
+			dirs = null;
+			err = '';
+		}
+		busy = true;
 		try {
 			const d = await get<{ parent: string; dirs: Dir[] }>('browse', { path: p });
+			if (n !== seq) return;
 			parent = d.parent || '';
 			dirs = d.dirs;
+			err = '';
 		} catch (e) {
+			if (n !== seq || silent) return;
 			err = e instanceof Error ? e.message : String(e);
 			dirs = [];
+		} finally {
+			if (n === seq) busy = false;
 		}
+	}
+
+	// Commits and pushes made in a terminal show up without leaving the page.
+	function autoRefresh() {
+		if (!busy && !document.hidden) load(true);
 	}
 	onMount(() => {
 		load();
 		input.focus();
+		const id = setInterval(autoRefresh, 3000);
+		return () => clearInterval(id);
 	});
 
 	const sel = $derived(con.gitRepo ? con.pk(con.gitRepo) : '');
 	const tip = (c: Changes) => c.files.join('\n') + (c.more ? `\n… +${c.more}` : '');
 	const tib = 'flex size-8 flex-none items-center justify-center rounded-lg border border-line-2/80 bg-field text-dim transition-colors hover:bg-hover-2 hover:text-foreground';
 </script>
+
+<svelte:window onfocus={autoRefresh} />
 
 <div class="flex min-h-0 flex-1 flex-col" data-page="folders">
 	<PageHead title={t.folders()} {onback} />
@@ -89,7 +113,7 @@
 			{#each dirs as x (x.path)}
 				<div
 					class="group mx-1.5 flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] whitespace-nowrap transition-colors {x.repo
-						? x.dirty === false
+						? x.dirty === false && x.changes?.upstream && !x.changes.ahead
 							? 'font-semibold text-ok'
 							: 'font-semibold text-repo'
 						: 'text-dim hover:text-foreground'} {x.repo && con.pk(x.path) === sel ? 'bg-sel' : 'hover:bg-hover'}"
@@ -117,6 +141,7 @@
 							{#if x.changes.untracked}<span class="text-dim">?{x.changes.untracked}</span>{/if}
 							{#if x.changes.ahead}<span class="text-link">↑{x.changes.ahead}</span>{/if}
 							{#if x.changes.behind}<span class="text-link">↓{x.changes.behind}</span>{/if}
+							{#if !x.changes.upstream}<span class="text-err" title={t.no_upstream()}>↑?</span>{/if}
 						</span>
 					{/if}
 					{#if x.gitError}<span class="flex-none font-mono text-xs font-normal text-err" title={x.gitError}>{t.broken_git()}</span>{/if}

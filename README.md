@@ -25,7 +25,7 @@ browser tab, and comes back after a restart.
 - **AI CLI updates.** The settings show the installed version of each AI CLI and update or install
   it in a new tab.
 - **Git view.** Graph of all branches, staging, commit, push/pull, diffs inline or side by side.
-- **Folder view.** Browse folders; repositories show their changes, compose projects their
+- **Folder view.** Browse folders; repositories show their changes (green: clean and pushed), compose projects their
   Podman or Docker containers, with links to their web addresses.
 - **File view.** All files of a section with a preview; open files or folders in VS Code or the
   file manager.
