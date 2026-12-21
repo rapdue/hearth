@@ -1,0 +1,328 @@
+// One console tab: an xterm.js terminal connected to a pty on the server (/ws/pty). The pty keeps
+// running when the page closes; reconnecting replays its scrollback. The tab also notices which
+// AI CLI runs in it and whether it is working.
+
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import '@xterm/xterm/css/xterm.css';
+import { agentOfCommand, detectInOutput, detectInTitle, isAgent, isShellTitle } from '#lib/agents.js';
+import { t } from '#lib/i18n.svelte.js';
+
+export type TabStatus = 'conn' | 'on' | 'off' | 'err';
+
+/** What the tab needs from the console around it. */
+export interface TabHost {
+	isActive(tab: Tab): boolean;
+	/** Size of the active terminal, for a tab connecting in the background. */
+	activeSize(): { cols: number; rows: number } | null;
+	saveMeta(): void;
+	notify(tab: Tab, msg: string): void;
+	fetchInfo(dir: string): void;
+	paste(tab: Tab): void;
+}
+
+export type TabMeta = {
+	id: string;
+	cwd: string;
+	shell: string;
+	title: string;
+	customTitle?: boolean;
+	kind?: string;
+	unread?: boolean;
+	doneAt?: number;
+	resume?: string;
+};
+
+// Links printed by programs (OSC 8, e.g. gh or git): open directly, without xterm's confirm and
+// its blank window first, which the desktop app blocks. Only http(s); the app hands them to the browser.
+const linkHandler = {
+	allowNonHttpProtocols: false,
+	activate: (_e: MouseEvent, uri: string) => {
+		if (/^https?:\/\//i.test(uri)) window.open(uri, '_blank', 'noopener');
+	}
+};
+
+const ANSI = /\x1b\[[0-9;?]*[a-zA-Z]/g;
+const ANSI_OSC = /\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g;
+const PROMPT = /(?:^|\r|\n)(?:PS )?[A-Z]:\\[^\r\n>]*>\s*$/;
+
+export class Tab {
+	readonly id: string;
+	readonly cwd: string;
+	readonly shell: string;
+	title = $state('');
+	customTitle = $state(false);
+	/** The AI CLI running in the tab ('' = a shell). */
+	kind = $state('');
+	unread = $state(false);
+	doneAt = $state(0);
+	working = $state(false);
+	status = $state<TabStatus>('conn');
+	/** Seconds of the current run, while working. */
+	runSec = $state(0);
+	resume: string;
+
+	readonly el: HTMLDivElement;
+	readonly term: Terminal;
+	readonly fit: FitAddon;
+	ws: WebSocket | null = null;
+	pendingInput = '';
+	#host: TabHost;
+	#autoResume: string;
+	#live = false;
+	#kindAt = 0;
+	#cmdBuf = '';
+	#timers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
+	#disposed = false;
+
+	constructor(host: TabHost, parent: HTMLElement, m: TabMeta, restored: boolean) {
+		this.#host = host;
+		this.id = m.id;
+		this.cwd = m.cwd;
+		this.shell = m.shell;
+		this.title = m.title;
+		this.customTitle = !!m.customTitle;
+		this.kind = m.kind || (isAgent(m.shell) ? m.shell : '');
+		this.unread = !!m.unread;
+		this.doneAt = m.doneAt || 0;
+		this.resume = m.resume || '';
+		// A restored AI CLI tab picks up its last session when its pty is gone.
+		this.#autoResume = restored && !this.resume && this.kind ? '__last__' : '';
+
+		this.el = document.createElement('div');
+		this.el.className = 'pane';
+		this.el.dataset.tab = this.id;
+		parent.appendChild(this.el);
+		this.term = new Terminal({
+			linkHandler,
+			cursorBlink: true,
+			fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
+			fontSize: 13,
+			lineHeight: 1.2,
+			theme: { background: '#141414', foreground: '#e0e0e0', cursor: '#ffffff', selectionBackground: '#264f78' }
+		});
+		this.fit = new FitAddon();
+		this.term.loadAddon(this.fit);
+		this.term.open(this.el);
+		this.#wire();
+	}
+
+	get meta(): TabMeta {
+		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume };
+	}
+
+	#setKind(k: string) {
+		if (this.kind === k) return;
+		this.kind = k;
+		this.#kindAt = Date.now();
+		this.#host.saveMeta();
+	}
+
+	#wire() {
+		const term = this.term;
+		term.attachCustomKeyEventHandler((e) => {
+			if (e.type !== 'keydown') return true;
+			const k = e.key.toLowerCase();
+			if (e.ctrlKey && k === 'c' && (e.shiftKey || term.hasSelection())) {
+				if (term.hasSelection()) navigator.clipboard?.writeText(term.getSelection());
+				return false;
+			}
+			if (e.ctrlKey && k === 'v') {
+				if (e.shiftKey) this.#host.paste(this);
+				return false; // plain Ctrl+V: the browser's paste event delivers the text
+			}
+			return true;
+		});
+		this.el.addEventListener('contextmenu', (e) => {
+			e.preventDefault();
+			if (term.hasSelection()) {
+				navigator.clipboard?.writeText(term.getSelection());
+				term.clearSelection();
+			} else this.#host.paste(this);
+		});
+		term.onTitleChange((title) => {
+			if (!this.#live) return;
+			const k = detectInTitle(title);
+			if (k) this.#setKind(k);
+			else if (this.kind && !isAgent(this.shell) && isShellTitle(title)) this.#setKind('');
+		});
+		term.onBell(() => this.#live && this.#host.notify(this, t.notify_signal()));
+		term.parser.registerOscHandler(9, (d) => {
+			if (this.#live) this.#host.notify(this, d || t.notify_done());
+			return true;
+		});
+		term.parser.registerOscHandler(777, (d) => {
+			if (this.#live) this.#host.notify(this, d.split(';').pop() || t.notify_done());
+			return true;
+		});
+		term.onData((data) => {
+			clearTimeout(this.#timers.idle);
+			if (!this.kind) {
+				// A typed command that starts an AI CLI.
+				for (const ch of data) {
+					if (ch === '\r' || ch === '\n') {
+						const k = agentOfCommand(this.#cmdBuf);
+						if (k) this.#setKind(k);
+						this.#cmdBuf = '';
+					} else if (ch === '\x7f' || ch === '\b') this.#cmdBuf = this.#cmdBuf.slice(0, -1);
+					else if (ch === '\x03' || ch === '\x15') this.#cmdBuf = '';
+					else if (ch >= ' ' && ch.length === 1) this.#cmdBuf += ch;
+				}
+			}
+			this.send({ type: 'input', data });
+		});
+		term.onResize(({ cols, rows }) => {
+			if (this.#host.isActive(this) && this.el.clientWidth > 50) this.send({ type: 'resize', cols, rows });
+		});
+	}
+
+	send(msg: object) {
+		if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(msg));
+	}
+
+	/** Fits the terminal to its pane (only while visible). */
+	fitNow() {
+		if (this.el.clientWidth > 50) this.fit.fit();
+	}
+
+	scrollEnd() {
+		this.term.scrollToBottom();
+		const vp = this.el.querySelector<HTMLElement>('.xterm-viewport');
+		if (vp) vp.scrollTop = vp.scrollHeight;
+	}
+
+	// Output counts as work ("running" / "done") only once the tab is live: after (re)connecting, the
+	// replayed scrollback, a restarted shell's banner and an AI CLI redrawing its screen are not work.
+	// Live = 1.5 s without output after the connection opened, at the latest after 10 s.
+	#settle(data = false) {
+		clearTimeout(this.#timers.lt);
+		if (!data) {
+			clearTimeout(this.#timers.ltMax);
+			this.#timers.ltMax = setTimeout(() => {
+				clearTimeout(this.#timers.lt);
+				this.#live = true;
+			}, 10000);
+		}
+		this.#timers.lt = setTimeout(() => {
+			clearTimeout(this.#timers.ltMax);
+			this.#live = true;
+		}, 1500);
+	}
+
+	connect(restart = false) {
+		if (this.#disposed) return;
+		if (this.ws) {
+			this.ws.onclose = null;
+			this.ws.close();
+		}
+		const active = this.#host.isActive(this);
+		if (active) this.fitNow();
+		const size = active ? { cols: this.term.cols, rows: this.term.rows } : this.#host.activeSize() || { cols: 100, rows: 30 };
+		this.status = 'conn';
+		this.#live = false;
+		for (const k of ['idle', 'lt', 'ltMax']) clearTimeout(this.#timers[k]);
+		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+		const sh = isAgent(this.kind) ? this.kind : this.shell;
+		const res = this.resume || (!restart && this.#autoResume ? this.#autoResume : '');
+		const q = new URLSearchParams({ id: this.id, cwd: this.cwd, shell: sh, cols: String(size.cols), rows: String(size.rows) });
+		if (res) q.set('resume', res);
+		if (restart) q.set('restart', '1');
+		const ws = new WebSocket(`${proto}//${location.host}/ws/pty?${q}`);
+		this.ws = ws;
+		ws.onopen = () => {
+			if (this.pendingInput) {
+				const cmd = this.pendingInput;
+				this.pendingInput = '';
+				setTimeout(() => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'input', data: cmd })), 1500);
+			}
+			this.status = 'on';
+			this.#settle();
+			if (this.#host.isActive(this)) this.term.focus();
+		};
+		ws.onmessage = (e) => this.#onMessage(JSON.parse(e.data));
+		ws.onclose = () => {
+			if (this.status !== 'off') this.status = 'err';
+		};
+		this.#host.fetchInfo(this.cwd);
+	}
+
+	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number }) {
+		const fits = (m.cols || 0) > 20 && (m.rows || 0) > 5;
+		if (m.type === 'resize') {
+			if (fits)
+				try {
+					this.term.resize(m.cols!, m.rows!);
+				} catch {
+					/* disposed */
+				}
+		} else if (m.type === 'init') {
+			if (fits)
+				try {
+					this.term.resize(m.cols!, m.rows!);
+				} catch {
+					/* disposed */
+				}
+			if (m.fresh) {
+				const k = isAgent(this.shell) ? this.shell : '';
+				if (this.kind !== k || this.unread) {
+					this.kind = k;
+					this.unread = false;
+					this.#host.saveMeta();
+				}
+			}
+		} else if (m.type === 'data') {
+			const data = m.data || '';
+			if (!this.#live) this.#settle(true);
+			const wasLive = this.#live;
+			this.term.write(data, () => {
+				if (!wasLive && this.#host.isActive(this)) this.scrollEnd();
+			});
+			if (wasLive) {
+				if (!this.kind) {
+					const k = detectInOutput(data);
+					if (k) this.#setKind(k);
+				} else if (!isAgent(this.shell) && Date.now() - this.#kindAt > 1500 && PROMPT.test(data.replace(ANSI_OSC, ''))) {
+					// Back at the shell prompt: the AI CLI has ended.
+					this.#cmdBuf = '';
+					this.#setKind('');
+				}
+			}
+			const plain = data.replace(ANSI, '').trim();
+			if (this.#live && plain.length > 2) {
+				this.working = true;
+				clearTimeout(this.#timers.wt);
+				this.#timers.wt = setTimeout(() => (this.working = false), 1500);
+			}
+			if (this.#live && (!this.#host.isActive(this) || document.hidden) && plain.length > 8) {
+				clearTimeout(this.#timers.idle);
+				this.#timers.idle = setTimeout(() => this.#host.notify(this, t.notify_waiting()), 2500);
+			}
+		} else if (m.type === 'exit') {
+			clearTimeout(this.#timers.idle);
+			clearTimeout(this.#timers.wt);
+			this.working = false;
+			this.status = 'off';
+			this.term.writeln(`\r\n\x1b[90m${t.process_exited_line({ code: String(m.code) })}\x1b[0m`);
+			this.#host.notify(this, t.notify_exited());
+		}
+	}
+
+	/** Starts the shell (or AI CLI) of the tab again. */
+	restart() {
+		this.kind = isAgent(this.shell) ? this.shell : '';
+		this.term.reset();
+		this.connect(true);
+	}
+
+	/** Closes the connection and the terminal; the pty keeps running unless the caller kills it. */
+	dispose() {
+		this.#disposed = true;
+		for (const k of Object.keys(this.#timers)) clearTimeout(this.#timers[k]);
+		if (this.ws) {
+			this.ws.onclose = null;
+			this.ws.close();
+		}
+		this.term.dispose();
+		this.el.remove();
+	}
+}

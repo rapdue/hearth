@@ -58,7 +58,7 @@ function git(cwd, args) {
 // The UI: a single-page app built from web/ (npm run web:build) into web/build. Its pages are
 // routes of the app; files under /_app/immutable/ have content hashes in their names.
 const WEB = path.join(__dirname, 'web', 'build');
-const WEB_ROUTES = ['/analytics', '/git'];
+const WEB_ROUTES = ['/', '/folders', '/history', '/settings', '/analytics', '/git'];
 const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 function sendWeb(res, rel) {
   const file = path.resolve(WEB, '.' + rel);
@@ -659,14 +659,6 @@ const handler = async (req, res) => {
     if (!sendWeb(res, '/index.html')) send(res, 500, { error: 'The UI is not built: run npm run web:build' });
   } else if (url.pathname.startsWith('/_app/') || url.pathname === '/favicon.svg' || url.pathname === '/robots.txt') {
     if (!sendWeb(res, url.pathname)) send(res, 404, { error: 'not found' });
-  } else if (['/', '/folders', '/history', '/settings'].includes(url.pathname)) {
-    send(res, 200, fs.readFileSync(path.join(__dirname, 'console.html'), 'utf8').replaceAll('__HEARTH_VERSION__', VERSION), 'text/html');
-  } else if (url.pathname === '/git') {
-    send(res, 200, fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), 'text/html');
-  } else if (url.pathname === '/analytics') {
-    send(res, 200, fs.readFileSync(path.join(__dirname, 'analytics.html'), 'utf8'), 'text/html');
-  } else if (['/hljs.js', '/hljs.css', '/xterm.js', '/xterm.css', '/xterm-fit.js', '/i18n.js', '/settings-sync.js'].includes(url.pathname)) {
-    send(res, 200, fs.readFileSync(path.join(__dirname, url.pathname.slice(1)), 'utf8'), url.pathname.endsWith('js') ? 'application/javascript' : 'text/css');
   } else {
     send(res, 404, { error: 'not found' });
   }

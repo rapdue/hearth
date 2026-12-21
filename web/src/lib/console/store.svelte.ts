@@ -1,0 +1,516 @@
+// State of the console page: the open tabs, the sections (folders) of the sidebar, git info per
+// section, running time and notifications. Sections, names, labels and the tab list live in the
+// shared settings (database), so every Hearth window shows the same sidebar.
+
+import { get, post } from '#lib/api.js';
+import { AGENT_IDS, AGENTS, isAgent } from '#lib/agents.js';
+import { t } from '#lib/i18n.svelte.js';
+import { labelColor, labelOf, type StoredLabels } from '#lib/labels.js';
+import { settings } from '#lib/settings.svelte.js';
+import { baseName } from '#lib/format.js';
+import { Tab, type TabHost, type TabMeta } from './tab.svelte.js';
+
+export type Shell = { id: string; name: string; icon: string };
+export type AiCli = { cmd: string; name: string; url: string; install: string; installed: boolean };
+export type GInfo = { branch: string; ins: number; del: number; name: string };
+export type Pod = { running: number; total: number; services: string[]; engines?: string[] };
+export type LastClosed = { kind: string; title: string; resume: string };
+export type SortMode = 'fixed' | 'alpha' | 'done';
+export type Group = { key: string; cwd: string; name: string; list: Tab[] };
+
+const uid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const zeroSec = () => Object.fromEntries([...AGENT_IDS, 'shell'].map((k) => [k, 0])) as Record<string, number>;
+
+class ConsoleStore implements TabHost {
+	tabs = $state<Tab[]>([]);
+	act = $state<string | null>(null);
+	ginfo = $state<Record<string, GInfo>>({});
+	podman = $state<Record<string, Pod>>({});
+	shells = $state<Shell[]>([]);
+	shellsOk = $state(false);
+	aiclis = $state<AiCli[] | null>(null);
+	aiTime = $state<{ day: string; sec: Record<string, number> }>({ day: '', sec: zeroSec() });
+	/** Repo shown in the git view ('' = none); follows the URL (?git=). */
+	gitRepo = $state('');
+	/** Folder shown in the file view ('' = none). */
+	filesDir = $state('');
+	query = $state('');
+	/** Section or tab being renamed in place. */
+	renaming = $state<{ kind: 'tab' | 'grp'; id: string } | null>(null);
+	/** A section being dragged to a new place. */
+	drag = $state({ key: '', over: '', after: false });
+	/** Navigation, provided by the page: sidebar page and git repo go into the URL. */
+	nav: { git: (repo: string) => void } = { git: () => {} };
+
+	#wrap: HTMLElement | null = null;
+	#intervals: ReturnType<typeof setInterval>[] = [];
+	#aiPend: Record<string, { kind: string; dir: string; secs: number[] }> = {};
+	#aiStore = true;
+	#onPageHide = () => this.flushAiTime(true);
+
+	// ---- shared state in the settings ----
+	pk = (p: string) => settings.pk(p);
+	get secs(): string[] {
+		return settings.json('consoleSecs', []);
+	}
+	set secs(v: string[]) {
+		settings.setJson('consoleSecs', v);
+	}
+	get collapsed(): Set<string> {
+		return new Set(settings.json<string[]>('consoleCol', []));
+	}
+	set collapsed(v: Set<string>) {
+		settings.setJson('consoleCol', [...v]);
+	}
+	get grpNames(): Record<string, string> {
+		return settings.json('consoleGrpNames', {});
+	}
+	get labels(): StoredLabels {
+		return settings.json('consoleLabels', {});
+	}
+	get lastClosed(): Record<string, LastClosed> {
+		return settings.json('consoleLastClosed', {});
+	}
+	get sortMode(): SortMode {
+		const v = settings.get('secSort');
+		return v === 'alpha' || v === 'done' ? v : 'fixed';
+	}
+	get notifyOn() {
+		return settings.get('consoleNotify') === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+	}
+	get cur() {
+		return this.tabs.find((t) => t.id === this.act) || null;
+	}
+	get defShell() {
+		return settings.env.shell || 'pwsh';
+	}
+	/** Display names of shells and AI CLIs, for tab titles. */
+	get shellNames(): Record<string, string> {
+		const win = settings.env.platform === 'win32';
+		return { pwsh: 'pwsh', powershell: 'PowerShell', cmd: 'cmd', bash: win ? 'Git Bash' : 'bash', wsl: 'WSL', shell: 'Shell', zsh: 'zsh', fish: 'fish', ...Object.fromEntries(AGENT_IDS.map((k) => [k, AGENTS[k].short])) };
+	}
+	labelOf = (key: string) => labelOf(this.labels, key);
+	baseDir = () => this.cur?.cwd || settings.homeDir();
+
+	// ---- lifecycle ----
+
+	/** Starts the console in `wrap` (the element terminals live in) and restores the saved tabs. */
+	init(wrap: HTMLElement, cwdParam: string) {
+		this.#wrap = wrap;
+		this.shells = settings.env.platform !== 'win32' ? [{ id: 'shell', name: 'Shell', icon: '$_' }] : [{ id: 'pwsh', name: 'PowerShell (pwsh)', icon: '>_' }, { id: 'cmd', name: 'Command Prompt (cmd)', icon: 'c:' }];
+		const raw = settings.get('consoleTabs');
+		let saved: TabMeta[] = [];
+		try {
+			saved = JSON.parse(raw || '[]');
+		} catch {
+			/* none */
+		}
+		for (const s of saved) this.addTab(s.cwd, s.shell, { ...s, restore: true });
+		const lastAct = localStorage.consoleAct;
+		if (cwdParam) {
+			const k = this.pk(cwdParam);
+			this.uncollapse(k);
+			const ex = this.tabs.find((t) => this.pk(t.cwd) === k);
+			if (ex) this.selectTab(ex.id);
+			else this.addSection(cwdParam);
+		} else if (raw === null) this.addTab(settings.homeDir());
+		else if (lastAct && this.tabs.some((t) => t.id === lastAct)) this.selectTab(lastAct);
+		else if (this.tabs.length) this.selectTab(this.tabs[0].id);
+
+		requestAnimationFrame(() => {
+			this.cur?.fitNow();
+			for (const t of this.tabs) if (!t.ws) t.connect();
+		});
+
+		get<{ today: { day: string; sec: Record<string, number> } }>('aitime', { days: 1 })
+			.then((j) => this.#applyAiTotals(j.today))
+			.catch(() => (this.#aiStore = false));
+		get<Shell[]>('shells')
+			.then((s) => {
+				if (Array.isArray(s) && s.length) this.shells = s;
+				this.shellsOk = true;
+			})
+			.catch(() => {});
+		this.fetchPodman();
+		this.fetchAllInfo();
+		this.#intervals.push(
+			setInterval(() => this.flushAiTime(false), 10000),
+			setInterval(() => this.#tick(), 1000),
+			setInterval(() => this.fetchPodman(), 10000),
+			setInterval(() => this.fetchAllInfo(), 8000)
+		);
+		addEventListener('pagehide', this.#onPageHide);
+	}
+
+	/** Leaves the console page: terminals close, the ptys keep running on the server. */
+	destroy() {
+		this.flushAiTime(true);
+		removeEventListener('pagehide', this.#onPageHide);
+		for (const i of this.#intervals) clearInterval(i);
+		this.#intervals = [];
+		for (const t of this.tabs) t.dispose();
+		this.tabs = [];
+		this.act = null;
+		this.#wrap = null;
+	}
+
+	// ---- TabHost ----
+	isActive = (tab: Tab) => tab.id === this.act;
+	activeSize() {
+		const c = this.cur;
+		return c ? { cols: c.term.cols, rows: c.term.rows } : null;
+	}
+	saveMeta() {
+		settings.setJson('consoleTabs', this.tabs.map((t) => t.meta));
+		if (this.act) localStorage.consoleAct = this.act;
+		else localStorage.removeItem('consoleAct');
+	}
+	notify(tab: Tab, msg: string) {
+		if (tab.id !== this.act && !tab.unread) {
+			tab.unread = true;
+			tab.doneAt = Date.now();
+			this.saveMeta();
+		}
+		if (this.notifyOn && (tab.id !== this.act || document.hidden)) {
+			const n = new Notification(tab.title, { body: msg || t.notify_done() });
+			n.onclick = () => {
+				window.focus();
+				this.selectTab(tab.id);
+				n.close();
+			};
+		}
+	}
+	async fetchInfo(dir: string) {
+		try {
+			this.ginfo[this.pk(dir)] = await get<GInfo>('tabinfo', { cwd: dir });
+		} catch {
+			/* keep the last */
+		}
+	}
+	paste(tab: Tab) {
+		this.tryPasteClipboard(tab);
+	}
+
+	// ---- tabs ----
+	nextTabName(dir: string, shell: string) {
+		const base = this.shellNames[shell] || shell, k = this.pk(dir);
+		const used = new Set(this.tabs.filter((t) => this.pk(t.cwd) === k).map((t) => t.title));
+		let n = 1;
+		while (used.has(`${base} ${n}`)) n++;
+		return `${base} ${n}`;
+	}
+
+	addTab(cwd: string, shell = this.defShell, o: Partial<TabMeta> & { restore?: boolean; defer?: boolean; select?: boolean } = {}) {
+		if (!this.#wrap) throw new Error('console not started');
+		const dir = (cwd || this.baseDir()).trim();
+		const meta: TabMeta = { id: o.id || uid(), cwd: dir, shell, title: o.title || this.nextTabName(dir, shell), customTitle: o.customTitle, kind: o.kind, unread: o.unread, doneAt: o.doneAt, resume: o.resume };
+		const tab = new Tab(this, this.#wrap, meta, !!o.restore);
+		const k = this.pk(dir);
+		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, dir];
+		this.tabs.push(tab);
+		if (!o.restore && !o.defer) {
+			this.selectTab(tab.id);
+			tab.connect();
+		}
+		this.saveMeta();
+		return tab;
+	}
+
+	selectTab(id: string) {
+		this.hideGit();
+		this.filesDir = '';
+		this.act = id;
+		for (const t of this.tabs) t.el.classList.toggle('act', t.id === id);
+		const t = this.cur;
+		if (!t) return;
+		t.unread = false;
+		this.saveMeta();
+		requestAnimationFrame(() => {
+			t.fitNow();
+			t.scrollEnd();
+			setTimeout(() => t.scrollEnd(), 60);
+			if (!this.renaming) t.term.focus();
+		});
+	}
+
+	closeTab(id: string) {
+		const idx = this.tabs.findIndex((t) => t.id === id);
+		if (idx < 0) return;
+		const [t] = this.tabs.splice(idx, 1);
+		if (isAgent(t.kind)) settings.setJson('consoleLastClosed', { ...this.lastClosed, [this.pk(t.cwd)]: { kind: t.kind, title: t.title, resume: t.resume || '__last__' } });
+		t.dispose();
+		post('killpty', { id }).catch(() => {});
+		if (this.act === id) {
+			if (this.tabs.length) {
+				const g = this.gitRepo;
+				this.selectTab(this.tabs[Math.min(idx, this.tabs.length - 1)].id);
+				if (g) this.showGit(g);
+			} else this.act = null;
+		}
+		this.saveMeta();
+	}
+
+	restartTab() {
+		const t = this.cur;
+		if (!t) return;
+		t.restart();
+		this.saveMeta();
+	}
+
+	renameTab(id: string, v: string) {
+		const t = this.tabs.find((x) => x.id === id);
+		if (!t) return;
+		if (v) {
+			t.title = v;
+			t.customTitle = true;
+		} else {
+			t.customTitle = false;
+			t.title = '';
+			t.title = this.nextTabName(t.cwd, t.shell);
+		}
+		this.saveMeta();
+	}
+
+	/** Resumes the last AI session closed in a section. */
+	reopen(key: string) {
+		const lc = this.lastClosed[key];
+		if (!lc) return;
+		const dir = this.secs.find((s) => this.pk(s) === key) || key;
+		this.uncollapse(key);
+		this.addTab(dir, lc.kind, { title: lc.title, customTitle: true, kind: lc.kind, resume: lc.resume || '__last__' });
+	}
+
+	/** Opens a tab that types an install command (the user confirms it with Enter). */
+	installCli(c: AiCli) {
+		if (!c.install) return;
+		const tab = this.addTab(this.baseDir(), this.defShell, { title: t.install_tab({ name: c.name }), customTitle: true });
+		tab.pendingInput = c.install;
+	}
+
+	sendUsage(kind: string, cmd: string, fallbackUrl = '') {
+		const c = this.cur;
+		const tab = c && c.kind === kind && c.ws?.readyState === 1 ? c : this.tabs.find((x) => x.kind === kind && x.ws?.readyState === 1);
+		if (tab) {
+			this.selectTab(tab.id);
+			tab.send({ type: 'input', data: cmd + '\r' });
+			return;
+		}
+		if (fallbackUrl) window.open(fallbackUrl, '_blank', 'noopener');
+		else alert(t.no_active_session({ kind }));
+	}
+
+	// ---- sections ----
+	addSection(p: string) {
+		const dir = (p || this.baseDir()).trim();
+		if (!dir) return;
+		const k = this.pk(dir);
+		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, dir];
+		this.fetchInfo(dir);
+	}
+
+	closeGroup(key: string) {
+		for (const t of this.tabs.filter((t) => this.pk(t.cwd) === key)) this.closeTab(t.id);
+		this.secs = this.secs.filter((s) => this.pk(s) !== key);
+	}
+
+	renameGroup(key: string, v: string) {
+		const names = { ...this.grpNames };
+		if (v) names[key] = v;
+		else delete names[key];
+		settings.setJson('consoleGrpNames', names);
+	}
+
+	setLabel(key: string, text: string, color?: string) {
+		const tx = (text || '').trim();
+		const labels = { ...this.labels };
+		if (tx) labels[key] = { t: tx, c: color || this.labelOf(key)?.c || labelColor(tx) };
+		else delete labels[key];
+		settings.setJson('consoleLabels', labels);
+	}
+
+	toggleCollapse(key: string) {
+		const c = this.collapsed;
+		if (c.has(key)) c.delete(key);
+		else c.add(key);
+		this.collapsed = c;
+	}
+
+	uncollapse(key: string) {
+		const c = this.collapsed;
+		if (c.delete(key)) this.collapsed = c;
+	}
+
+	/** Collapses every shown section, or expands them all when all are collapsed. */
+	toggleAll(keys: string[]) {
+		const c = this.collapsed;
+		if (keys.length && keys.every((k) => c.has(k))) keys.forEach((k) => c.delete(k));
+		else keys.forEach((k) => c.add(k));
+		this.collapsed = c;
+	}
+
+	/** Drag and drop of a section: puts it before or after another one. */
+	moveSection(from: string, to: string, after: boolean) {
+		const secs = [...this.secs];
+		const fi = secs.findIndex((s) => this.pk(s) === from);
+		if (fi < 0) return;
+		const [moved] = secs.splice(fi, 1);
+		const ti = secs.findIndex((s) => this.pk(s) === to);
+		if (ti >= 0) secs.splice(after ? ti + 1 : ti, 0, moved);
+		else secs.push(moved);
+		this.secs = secs;
+	}
+
+	/** The sidebar's sections with their tabs, filtered by the search text and sorted. */
+	groups(q: string): Group[] {
+		q = q.trim().toLowerCase();
+		const groups = new Map<string, Group>();
+		const names = this.grpNames;
+		for (const dir of this.secs) {
+			const key = this.pk(dir), name = baseName(dir);
+			if (q && !dir.toLowerCase().includes(q) && !(names[key] || name).toLowerCase().includes(q) && !(this.labelOf(key)?.t || '').toLowerCase().includes(q)) continue;
+			if (!groups.has(key)) groups.set(key, { key, cwd: dir, name, list: [] });
+		}
+		for (const tab of this.tabs) {
+			const key = this.pk(tab.cwd), gi = this.ginfo[key];
+			if (q && !tab.title.toLowerCase().includes(q) && !tab.cwd.toLowerCase().includes(q) && !(gi?.branch || '').toLowerCase().includes(q) && !(this.labelOf(key)?.t || '').toLowerCase().includes(q)) continue;
+			if (!groups.has(key)) groups.set(key, { key, cwd: tab.cwd, name: gi?.name || baseName(tab.cwd), list: [] });
+			groups.get(key)!.list.push(tab);
+		}
+		const list = [...groups.values()];
+		// fixed = order they were opened (drag to move), alpha = by name, done = sections with a
+		// finished tab first, most recent first, the rest as fixed.
+		if (this.sortMode === 'alpha') {
+			const nm = (g: Group) => (names[g.key] || g.name).toLowerCase();
+			return list.sort((a, b) => nm(a).localeCompare(nm(b)));
+		}
+		if (this.sortMode === 'done') {
+			const d = (g: Group) => Math.max(0, ...g.list.filter((t) => t.unread && !t.working).map((t) => t.doneAt || 1));
+			return list.map((g, i) => [g, i] as const).sort((a, b) => d(b[0]) - d(a[0]) || a[1] - b[1]).map((x) => x[0]);
+		}
+		return list;
+	}
+
+	// ---- views ----
+	showGit(repo: string) {
+		this.filesDir = '';
+		this.nav.git(repo);
+	}
+	hideGit() {
+		if (this.gitRepo) this.nav.git('');
+	}
+	showFiles(dir: string) {
+		this.hideGit();
+		this.filesDir = dir;
+	}
+
+	// ---- background info ----
+	fetchAllInfo() {
+		for (const d of new Set([...this.secs, ...this.tabs.map((t) => t.cwd)])) this.fetchInfo(d);
+	}
+	async fetchPodman() {
+		try {
+			const j = await get<{ ok: boolean; byDir?: Record<string, Pod> }>('podman');
+			if (j.ok) this.podman = j.byDir || {};
+		} catch {
+			/* no containers */
+		}
+	}
+	async loadAiClis() {
+		try {
+			const j = await get<AiCli[]>('aiclis');
+			if (Array.isArray(j)) this.aiclis = j;
+		} catch {
+			/* keep */
+		}
+	}
+
+	// ---- running time ----
+	// Counted on the server (SQLite) and shared by all windows: every second a tab is working is
+	// collected per tab and sent in batches; the server drops seconds another window already sent
+	// for the same session and answers with today's totals.
+	#pendCount() {
+		const c: Record<string, number> = {};
+		for (const p of Object.values(this.#aiPend)) c[p.kind] = (c[p.kind] || 0) + p.secs.length;
+		return c;
+	}
+	#applyAiTotals(r: { day: string; sec: Record<string, number> }) {
+		const sec = { ...zeroSec(), ...r.sec };
+		for (const [k, n] of Object.entries(this.#pendCount())) sec[k] = (sec[k] || 0) + n; // not sent yet
+		this.aiTime = { day: r.day, sec };
+	}
+	flushAiTime(keepalive: boolean) {
+		if (!this.#aiStore || !Object.keys(this.#aiPend).length) return;
+		const ticks = this.#aiPend;
+		this.#aiPend = {};
+		post<{ day: string; sec: Record<string, number> }>('addtime', { ticks }, { keepalive })
+			.then((r) => this.#applyAiTotals(r))
+			.catch(() => {});
+	}
+	resetAiTime() {
+		this.#aiPend = {};
+		this.aiTime = { day: this.aiTime.day, sec: zeroSec() };
+		if (this.#aiStore)
+			post<{ day: string; sec: Record<string, number> }>('addtime', { reset: true })
+				.then((r) => this.#applyAiTotals(r))
+				.catch(() => {});
+	}
+	#tick() {
+		const now = Math.floor(Date.now() / 1000);
+		for (const t of this.tabs) {
+			if (t.working) {
+				const k = t.kind || 'shell';
+				this.aiTime.sec[k] = (this.aiTime.sec[k] || 0) + 1;
+				(this.#aiPend[t.id + '|' + k] ||= { kind: k, dir: t.cwd, secs: [] }).secs.push(now);
+				t.runSec++;
+			} else if (t.runSec) t.runSec = 0;
+		}
+	}
+
+	// ---- notifications ----
+	async toggleNotify() {
+		if (typeof Notification === 'undefined') {
+			alert(t.notify_unsupported());
+			return;
+		}
+		const on = settings.get('consoleNotify') === '1';
+		if (!on && Notification.permission !== 'granted' && (await Notification.requestPermission()) !== 'granted') return;
+		settings.set('consoleNotify', on ? '0' : '1');
+	}
+
+	// ---- paste ----
+	async tryPasteClipboard(tab: Tab) {
+		try {
+			if (navigator.clipboard?.read) {
+				for (const it of await navigator.clipboard.read()) {
+					const img = it.types.find((x) => x.startsWith('image/'));
+					if (img) {
+						await this.pasteImage(await it.getType(img), tab);
+						return;
+					}
+				}
+			}
+			const txt = await navigator.clipboard?.readText();
+			if (txt) tab.term.paste(txt);
+		} catch {
+			/* no clipboard access */
+		}
+	}
+
+	/** An image from the clipboard or dropped on the terminal: saved as a temp file, its path typed in. */
+	async pasteImage(blob: Blob | null, tab: Tab | null) {
+		if (!blob || !tab) return;
+		try {
+			const dataUrl = await new Promise<string>((res) => {
+				const r = new FileReader();
+				r.onload = () => res(String(r.result));
+				r.readAsDataURL(blob);
+			});
+			const j = await post<{ path?: string }>('pasteimg', { dataUrl });
+			if (j.path) tab.term.paste((j.path.includes(' ') ? `"${j.path}"` : j.path) + ' ');
+		} catch (e) {
+			tab.term.writeln(`\r\n\x1b[31m[${t.image_paste_failed({ error: e instanceof Error ? e.message : String(e) })}]\x1b[0m`);
+		}
+	}
+}
+
+export const con = new ConsoleStore();
