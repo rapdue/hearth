@@ -244,18 +244,22 @@
 	});
 
 	// Auto-refresh: every 3 s while visible, reload the changes when the work tree changed and the
-	// graph when a ref moved. Waits while you type (commit message) or a git operation runs.
+	// graph when a ref moved. Waits while you type in it (a commit message, the repo path) or a git
+	// operation runs; fields elsewhere on the page (sidebar, terminal) do not count.
+	let root: HTMLDivElement;
 	let sig = { repo: '', status: '', refs: '' };
 	let sigBusy = false;
 	async function autoRefresh() {
 		if (!repo || !visible || sigBusy || gbusy || document.hidden) return;
 		const a = document.activeElement;
-		if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return;
+		if ((a instanceof HTMLTextAreaElement || a instanceof HTMLInputElement) && root?.contains(a) && a.value.trim()) return;
 		sigBusy = true;
 		try {
 			const s = await get<{ status: string; refs: string }>('gitsig', { repo });
 			if (sig.repo !== repo) {
+				// First look at this repo: anything may have changed since the view loaded it.
 				sig = { repo, ...s };
+				await loadChanges();
 				return;
 			}
 			const st = s.status !== sig.status, rf = s.refs !== sig.refs;
@@ -317,7 +321,7 @@
 	</div>
 {/snippet}
 
-<div class="flex h-full min-w-0 flex-col bg-panel-2 text-[13px]" data-gitview>
+<div class="flex h-full min-w-0 flex-col bg-panel-2 text-[13px]" bind:this={root} data-gitview>
 	<header class="flex items-center gap-1.5 border-b border-line-2 p-2">
 		<input
 			class="min-w-0 flex-1 border border-[#444] bg-secondary p-[5px] text-[#ddd]"

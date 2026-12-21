@@ -21,6 +21,13 @@ if ($running) {
   exit 0
 }
 
+# The UI is built once from web/ (again after changes there: npm run web:build).
+if (-not (Test-Path (Join-Path $PSScriptRoot 'web/build/index.html'))) {
+  Write-Host "Building the user interface (first start) ..." -ForegroundColor Cyan
+  npm run web:build
+  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
+
 Write-Host "Starting Hearth on $url (id $Id) ..." -ForegroundColor Cyan
 # Opens the browser once the server answers; a server that refuses to start (same id already
 # running, e.g. the desktop app) opens nothing.

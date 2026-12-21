@@ -1,16 +1,25 @@
 # Third-party notices
 
-Hearth ships these libraries as files in this repository (served to the browser as they are):
+The user interface (`web/`) is built from npm packages; the build (`web/build`, shipped in the
+desktop app and the Docker image) contains code of these libraries:
 
-| File | Library | License |
-| --- | --- | --- |
-| `xterm.js`, `xterm.css` | [xterm.js](https://github.com/xtermjs/xterm.js) 5.5.0 | MIT |
-| `xterm-fit.js` | [@xterm/addon-fit](https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit) 0.10.0 | MIT |
-| `hljs.js` | [highlight.js](https://github.com/highlightjs/highlight.js) 11.9.0 | BSD-3-Clause |
+| Library | License |
+| --- | --- |
+| [xterm.js](https://github.com/xtermjs/xterm.js) (`@xterm/xterm`, `@xterm/addon-fit`) | MIT |
+| [highlight.js](https://github.com/highlightjs/highlight.js) | BSD-3-Clause |
+| [Svelte](https://github.com/sveltejs/svelte), [SvelteKit](https://github.com/sveltejs/kit) | MIT |
+| [bits-ui](https://github.com/huntabyte/bits-ui) | MIT |
+| [Lucide](https://github.com/lucide-icons/lucide) (`@lucide/svelte`) | ISC (some icons MIT, from Feather) |
+| [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | MIT |
+| [Paraglide JS](https://github.com/opral/paraglide-js) | MIT |
+| [clsx](https://github.com/lukeed/clsx), [tailwind-merge](https://github.com/dcastil/tailwind-merge) | MIT |
 
-npm dependencies (installed by `npm install`, bundled into the desktop app):
+npm dependencies of the server (installed by `npm install`, bundled into the desktop app):
 [node-pty](https://github.com/microsoft/node-pty) (MIT), [ws](https://github.com/websockets/ws) (MIT),
 [Electron](https://github.com/electron/electron) (MIT).
+
+The full license texts of every package are in its folder under `node_modules` (and
+`web/node_modules`). The ones with notices that must travel with the code:
 
 ## xterm.js, @xterm/addon-fit — MIT
 
@@ -69,3 +78,24 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## Lucide — ISC
+
+```
+Copyright (c) Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+Icons derived from Feather (e.g. arrow-up, check, chevron-left, search, x) are under the MIT
+License, Copyright (c) 2013-present Cole Bemis.

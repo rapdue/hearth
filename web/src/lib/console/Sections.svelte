@@ -10,9 +10,10 @@
 	const hint = $derived(!!qPath && !con.secs.some((s) => con.pk(s) === con.pk(qPath)));
 
 	function addFromQuery() {
-		if (!qPath) return;
+		const p = qPath; // derived from query: read it before clearing
+		if (!p) return;
 		query = '';
-		con.addSection(qPath);
+		con.addSection(p);
 	}
 </script>
 

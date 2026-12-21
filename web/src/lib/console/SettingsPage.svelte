@@ -38,7 +38,7 @@
 	const lab = 'flex min-w-0 flex-1 flex-col text-[12.5px] text-[#ddd]';
 	const desc = 'mt-0.5 text-[11px] text-dim';
 	const head = 'px-3.5 pt-4 pb-1.5 text-[10.5px] font-semibold tracking-[.06em] text-dim uppercase';
-	const sel = 'h-7 rounded-md border border-[#353535] bg-field px-1.5 text-xs text-[#ddd] outline-none focus:border-blue';
+	const sel = 'h-7 max-w-[150px] flex-none rounded-md border border-[#353535] bg-field px-1.5 text-xs text-[#ddd] outline-none focus:border-blue';
 	const btn = 'h-[26px] rounded-md border border-[#3c3c3c] bg-[#2a2a2a] px-2.5 text-xs text-[#ddd] hover:bg-[#333] disabled:opacity-40 disabled:hover:bg-[#2a2a2a]';
 	const okOf = (k: string) => (con.shellsOk ? con.shells.some((s) => s.id === k) : null);
 	const ist = (ok: boolean | null) => (ok === null ? 'text-dim' : ok ? 'text-ok' : 'text-dim-2');
@@ -73,9 +73,9 @@
 			</select>
 		</div>
 		{#if settings.inElectron}
-			<div class={row}>
+			<div class="{row} flex-col !items-stretch">
 				<span class={lab}>{t.closing_window()}<span class={desc}>{t.closing_window_desc()}</span></span>
-				<select class={sel} value={settings.get('appClose') || 'ask'} onchange={(e) => settings.set('appClose', e.currentTarget.value)} data-close-sel>
+				<select class="{sel} w-full !max-w-none" value={settings.get('appClose') || 'ask'} onchange={(e) => settings.set('appClose', e.currentTarget.value)} data-close-sel>
 					<option value="ask">{t.close_ask()}</option>
 					<option value="quit">{t.close_quit()}</option>
 					<option value="tray">{t.close_tray()}</option>
@@ -110,7 +110,7 @@
 		</div>
 		<div class="{row} flex-col !items-stretch">
 			<span class={lab}>{t.default_folder()}<span class={desc}>{t.default_folder_desc()}</span></span>
-			<input class="{sel} w-full font-mono" value={settings.homeDir()} onchange={(e) => settings.set('homeDir', e.currentTarget.value.trim())} data-inp="homeDir" />
+			<input class="{sel} w-full !max-w-none font-mono" value={settings.homeDir()} onchange={(e) => settings.set('homeDir', e.currentTarget.value.trim())} data-inp="homeDir" />
 		</div>
 		<div class={row}>
 			<span class={lab}>{t.sidebar_width()}<span class={desc}>{sideW ? t.sidebar_custom({ width: sideW }) : t.sidebar_default()}</span></span>

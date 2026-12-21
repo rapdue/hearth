@@ -41,6 +41,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm test
+      - run: npm run web:build
       - name: Build and upload to the draft release
         env:
           GH_TOKEN: ${{ github.token }}

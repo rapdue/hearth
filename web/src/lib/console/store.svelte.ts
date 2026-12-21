@@ -111,11 +111,11 @@ class ConsoleStore implements TabHost {
 			const k = this.pk(cwdParam);
 			this.uncollapse(k);
 			const ex = this.tabs.find((t) => this.pk(t.cwd) === k);
-			if (ex) this.selectTab(ex.id);
+			if (ex) this.selectTab(ex.id, true);
 			else this.addSection(cwdParam);
-		} else if (raw === null) this.addTab(settings.homeDir());
-		else if (lastAct && this.tabs.some((t) => t.id === lastAct)) this.selectTab(lastAct);
-		else if (this.tabs.length) this.selectTab(this.tabs[0].id);
+		} else if (raw === null) this.selectTab(this.addTab(settings.homeDir(), this.defShell, { defer: true }).id, true);
+		else if (lastAct && this.tabs.some((t) => t.id === lastAct)) this.selectTab(lastAct, true);
+		else if (this.tabs.length) this.selectTab(this.tabs[0].id, true);
 
 		requestAnimationFrame(() => {
 			this.cur?.fitNow();
@@ -216,9 +216,12 @@ class ConsoleStore implements TabHost {
 		return tab;
 	}
 
-	selectTab(id: string) {
-		this.hideGit();
-		this.filesDir = '';
+	/** Shows a tab. `keepView`: leave the git or file view open (restoring tabs on load). */
+	selectTab(id: string, keepView = false) {
+		if (!keepView) {
+			this.hideGit();
+			this.filesDir = '';
+		}
 		this.act = id;
 		for (const t of this.tabs) t.el.classList.toggle('act', t.id === id);
 		const t = this.cur;

@@ -20,3 +20,16 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm test
+      # The UI: build, types, unit tests, then end-to-end tests against the real server.
+      - run: npm ci
+        working-directory: web
+      - run: npm run build # also compiles the translations that check needs
+        working-directory: web
+      - run: npm run check
+        working-directory: web
+      - run: npx vitest run --project server
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npx playwright test
+        working-directory: web

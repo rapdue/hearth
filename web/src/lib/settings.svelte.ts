@@ -35,6 +35,7 @@ class Settings {
 	db = $state<string | null>(null);
 	#map: Record<string, string> = {};
 	#last: Record<string, string | null> = {};
+	#pulling = false;
 	#started = false;
 
 	get keys() {
@@ -131,7 +132,7 @@ class Settings {
 	}
 
 	/** Sends changed keys to the server. */
-	flush(keepalive: boolean) {
+	async flush(keepalive: boolean) {
 		if (!this.keys.length) return;
 		const set: Record<string, string | null> = {};
 		let n = 0;
@@ -143,25 +144,34 @@ class Settings {
 				n++;
 			}
 		}
-		if (n) post('savesettings', { set }, { keepalive }).catch(() => {});
+		if (n) await post('savesettings', { set }, { keepalive }).catch(() => {});
 	}
 
-	/** Changes from other windows: applied when this window has no unsent change of that key. */
+	/** Changes from other windows: applied to keys this window has not changed since it asked. */
 	async #pull() {
-		let s: SettingsReply;
+		if (this.#pulling) return;
+		this.#pulling = true;
 		try {
-			s = await get<SettingsReply>('settings');
-		} catch {
-			return;
-		}
-		if (!s?.settings) return;
-		if (s.env) this.env = { ...this.env, ...s.env, browser: s.env.browser ?? this.env.browser };
-		this.flush(false);
-		for (const k of this.keys) {
-			const v = s.settings[this.#map[k]] ?? null;
-			if (v === this.#last[k] || (this.values[k] ?? null) !== this.#last[k]) continue;
-			this.#apply(k, v);
-			this.#last[k] = v;
+			// Send own changes first, so the answer already has them.
+			await this.flush(false);
+			const asked = { ...this.#last };
+			let s: SettingsReply;
+			try {
+				s = await get<SettingsReply>('settings');
+			} catch {
+				return;
+			}
+			if (!s?.settings) return;
+			if (s.env) this.env = { ...this.env, ...s.env, browser: s.env.browser ?? this.env.browser };
+			for (const k of this.keys) {
+				const v = s.settings[this.#map[k]] ?? null;
+				// Changed here while the request was out (sent or not yet): the answer is older.
+				if (v === this.#last[k] || this.#last[k] !== asked[k] || (this.values[k] ?? null) !== this.#last[k]) continue;
+				this.#apply(k, v);
+				this.#last[k] = v;
+			}
+		} finally {
+			this.#pulling = false;
 		}
 	}
 

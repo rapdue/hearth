@@ -7,3 +7,8 @@ test
 docs
 *.md
 .env
+web/node_modules
+web/build
+web/.svelte-kit
+web/test-results
+web/src/lib/paraglide

@@ -100,11 +100,7 @@
       "*.js",
       "!test/**",
       "reveal.ps1",
-      "console.html",
-      "index.html",
-      "analytics.html",
-      "hljs.css",
-      "xterm.css",
+      "web/build/**",
       "package.json",
       "LICENSE",
       "THIRD_PARTY_NOTICES.md"

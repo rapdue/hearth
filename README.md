@@ -60,6 +60,7 @@ Needs [Node.js](https://nodejs.org) 22.13 or newer (24 recommended) and git.
 git clone https://github.com/rapdue/hearth.git
 cd hearth
 npm install
+npm run web:build    # the user interface (SvelteKit), once and after changes to web/
 npm start            # http://localhost:4455
 ```
 
@@ -99,8 +100,10 @@ The database `hearth.db` lives in `%APPDATA%\hearth` (Windows), `~/Library/Appli
 ## Development
 
 ```sh
-npm test             # unit tests (node:test)
-npm run app          # desktop app from source
+npm test             # server tests (node:test)
+npm run web:dev      # the UI with hot reload on http://localhost:5173, using a server on :4467
+npm run web:check    # type check of the UI
+npm run app          # desktop app from source (needs npm run web:build)
 npm run dist         # Windows installer and portable exe in dist/
 npm run dist:linux   # AppImage and .deb (run on Linux)
 ```
@@ -115,9 +118,11 @@ git push --follow-tags
 The [release workflow](.github/workflows/release.yml) tests, builds Windows and Linux, and
 attaches the files to the release that the apps update from.
 
-The server is plain Node (`server.js`, no build step); the pages (`console.html`, `index.html`)
-are read on every request, so a browser reload shows changes. `pty-sessions.js` keeps the
-terminals, `store.js` the database, `electron/main.js` is the desktop shell.
+The server is plain Node (`server.js`, no build step): `pty-sessions.js` keeps the terminals,
+`store.js` the database, `electron/main.js` is the desktop shell. The user interface in `web/`
+is a SvelteKit app (Svelte 5, TypeScript, Tailwind CSS) built to static files in `web/build`,
+which the server serves. Tests of the UI: `npx vitest run --project server` (logic) and
+`npx playwright test` (end to end against a real server on port 4469), both in `web/`.
 
 ## License
 
