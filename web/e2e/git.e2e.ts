@@ -56,3 +56,16 @@ test('folders view: green only once a commit made elsewhere is committed and pus
 	git('push', '-q');
 	await expect(row).toHaveClass(/text-ok/, { timeout: 15_000 });
 });
+
+test('a repo clicked in the folders view opens the git view without adding a section', async ({ page }) => {
+	const { dir } = demoRepo();
+	await page.goto('/folders');
+	const input = page.locator('[data-page=folders] input');
+	await input.fill(path.dirname(dir));
+	await input.press('Enter');
+	await expect(page.locator('[data-page=folders] [data-repo]')).not.toHaveCount(0);
+	const sections = await page.locator('.grp').count();
+	await page.locator(`[data-page=folders] [data-path$="${path.basename(dir)}"]`).click();
+	await expect(page.locator('[data-main=git]')).toBeVisible();
+	await expect(page.locator('.grp')).toHaveCount(sections);
+});

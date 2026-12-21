@@ -51,15 +51,18 @@
 	const toggle = (p: SidePage) => go(sidePage === p ? '' : p, con.gitRepo);
 	con.nav = { git: (repo) => go(sidePage, repo) };
 
-	// The URL drives the git view: open the section of a repo given in the link.
+	// The URL drives the git view. A repo given in the link Hearth was opened with gets a section;
+	// looking at a repo later (e.g. a click in the folders view) leaves the sidebar as it is.
+	let opened = false;
 	$effect(() => {
 		const g = gitParam;
 		untrack(() => {
 			if (g && g !== con.gitRepo) {
-				con.addSection(g);
+				if (!opened) con.addSection(g);
 				con.filesDir = '';
 			}
 			con.gitRepo = g;
+			opened = true;
 		});
 	});
 
