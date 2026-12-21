@@ -20,13 +20,16 @@ browser tab, and comes back after a restart.
   analytics page also reads the local logs of the AI CLIs (turns, tokens, models).
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.
-- **Sections.** Labels with colors, renaming, fixed / A–Z / last-finished order, collapse all.
+- **Sections and pages.** Colors, renaming, fixed / A–Z / last-finished order, collapse all; pages
+  such as work and private, plus an All page that shows and searches everything.
+- **AI CLI updates.** The settings show the installed version of each AI CLI and update or install
+  it in a new tab.
 - **Git view.** Graph of all branches, staging, commit, push/pull, diffs inline or side by side.
 - **Folder view.** Browse folders; repositories show their changes, compose projects their
-  Podman or Docker containers.
+  Podman or Docker containers, with links to their web addresses.
 - **File view.** All files of a section with a preview; open files or folders in VS Code or the
   file manager.
-- **One place for state.** Settings, sections and labels live in a small SQLite database that the
+- **One place for state.** Settings, sections and pages live in a small SQLite database that the
   browser and the desktop app share.
 - English and German UI. Windows and Linux (macOS untested).
 

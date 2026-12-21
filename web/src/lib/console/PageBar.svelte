@@ -4,10 +4,10 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { t } from '#lib/i18n.svelte.js';
-	import { con } from './store.svelte.js';
+	import { ALL, con } from './store.svelte.js';
 	import InlineEdit from './InlineEdit.svelte';
 
-	// Pages of the sidebar (e.g. work, private): each shows its own sections. Click to open, double-
+	// Pages of the sidebar (e.g. work, private): each shows its own sections; All shows every page. Click to open, double-
 	// click to rename, drop a section on a page to move it there. A dot shows a page with a running
 	// (yellow) or finished (blue) tab.
 	let renaming = $state('');
@@ -29,6 +29,7 @@
 <div class="flex flex-none items-center gap-0.5 px-2 pb-1" data-pagebar>
 	<button class={arrow} title={t.prev_page()} onclick={() => con.stepPage(-1)} data-page-prev><ChevronLeft class="size-4" /></button>
 	<div class="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]" bind:this={bar}>
+		{@render chip(ALL, t.all())}
 		{#each con.pages as p (p.id)}
 			{@render chip(p.id, p.name)}
 		{/each}
@@ -45,18 +46,18 @@
 		role="tab"
 		tabindex="-1"
 		aria-selected={id === con.page}
-		title={con.drag.key ? t.page_drop() : name}
+		title={id === ALL ? t.page_all_tip() : con.drag.key ? t.page_drop() : name}
 		onclick={() => (con.page = id)}
-		ondblclick={() => (renaming = id)}
+		ondblclick={() => id !== ALL && (renaming = id)}
 		onkeydown={() => {}}
 		ondragover={(e) => {
-			if (!con.drag.key) return;
+			if (!con.drag.key || id === ALL) return;
 			e.preventDefault();
 			over = id;
 		}}
 		ondragleave={() => over === id && (over = '')}
 		ondrop={(e) => {
-			if (!con.drag.key) return;
+			if (!con.drag.key || id === ALL) return;
 			e.preventDefault();
 			con.moveToPage(con.drag.key, id);
 			con.drag.key = con.drag.over = '';
@@ -70,7 +71,7 @@
 			<InlineEdit value={name} onsave={(v) => con.renamePage(id, v)} ondone={() => (renaming = '')} />
 		{:else}
 			<span class="truncate">{name}</span>
-			{#if con.pages.length > 1}
+			{#if id !== ALL && con.pages.length > 1}
 				<button
 					class="-mr-1 hidden size-4 flex-none items-center justify-center rounded text-[#888] group-hover:flex hover:bg-[#444] hover:text-white"
 					title={t.page_delete()}

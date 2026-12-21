@@ -20,20 +20,15 @@
 		['alpha', t.sort_alpha()],
 		['done', t.sort_done()]
 	]);
-	const label = $derived(m?.type === 'label' ? con.labelOf(m.key) || { t: '', c: '' } : null);
-	let labelText = $state('');
-	$effect(() => {
-		if (m?.type === 'label') labelText = con.labelOf(m.key)?.t || '';
-	});
+	const color = $derived(m?.type === 'color' ? con.colorOf(m.key) : '');
 
 	function newTab(shell: string, resume = '') {
 		const cwd = m?.type === 'new' ? m.cwd : '';
 		menu.close();
 		con.addTab(cwd, shell, { resume });
 	}
-	function saveLabel(color?: string) {
-		if (m?.type !== 'label') return;
-		con.setLabel(m.key, labelText || label?.t || '', color);
+	function setColor(c: string) {
+		if (m?.type === 'color') con.setColor(m.key, c);
 		menu.close();
 	}
 	const item = 'flex cursor-pointer items-center gap-[9px] rounded-[5px] px-2.5 py-[7px] text-[12.5px] text-[#e0e0e0] outline-none data-highlighted:bg-[#333]';
@@ -43,7 +38,7 @@
 
 <DropdownMenu.Root open={dropOpen} onOpenChange={(o) => !o && menu.close()}>
 	<DropdownMenu.Portal>
-		<DropdownMenu.Content class={content} customAnchor={m && m.type !== 'label' ? m.anchor : null} side="bottom" align="start" sideOffset={4} collisionPadding={8} data-menu={m?.type}>
+		<DropdownMenu.Content class={content} customAnchor={m && m.type !== 'color' ? m.anchor : null} side="bottom" align="start" sideOffset={4} collisionPadding={8} data-menu={m?.type}>
 			{#if m?.type === 'new'}
 				<div class={heading} title={target}>
 					{t.new_in()} <span class="ml-0.5 inline-flex items-center gap-1 font-mono tracking-normal text-[#bbb] normal-case"><Folder class="size-[11px]" />{baseName(target)}</span>
@@ -75,30 +70,18 @@
 	</DropdownMenu.Portal>
 </DropdownMenu.Root>
 
-<Popover.Root open={m?.type === 'label'} onOpenChange={(o) => !o && menu.close()}>
+<Popover.Root open={m?.type === 'color'} onOpenChange={(o) => !o && menu.close()}>
 	<Popover.Portal>
-		<Popover.Content class={content} customAnchor={m?.type === 'label' ? m.anchor : null} side="bottom" align="end" sideOffset={4} collisionPadding={8} data-menu="label">
-			<div class={heading}>{t.label()}</div>
-			<div class="px-2 pt-0.5 pb-1.5">
-				<!-- svelte-ignore a11y_autofocus -->
-				<input
-					class="h-7 w-full rounded-md border border-[#353535] bg-field px-2 font-mono text-[11.5px] text-[#ddd] outline-none focus:border-blue"
-					bind:value={labelText}
-					placeholder={t.label_placeholder()}
-					autofocus
-					onfocus={(e) => e.currentTarget.select()}
-					onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), saveLabel())}
-					data-label-input
-				/>
-			</div>
-			<div class="flex flex-wrap gap-1.5 px-2.5 pt-0.5 pb-2">
+		<Popover.Content class="{content} !min-w-0" customAnchor={m?.type === 'color' ? m.anchor : null} side="bottom" align="end" sideOffset={4} collisionPadding={8} data-menu="color">
+			<div class={heading}>{t.color()}</div>
+			<div class="flex flex-wrap gap-1.5 px-2.5 pt-1 pb-2">
 				{#each LABEL_COLORS as c (c)}
-					<button class="size-[18px] cursor-pointer rounded-full border-2 hover:scale-110 {c === label?.c ? 'border-white' : 'border-transparent'}" style:background={c} title={c} aria-label={c} onclick={() => saveLabel(c)} data-color={c}></button>
+					<button class="size-[18px] cursor-pointer rounded-full border-2 hover:scale-110 {c === color ? 'border-white' : 'border-transparent'}" style:background={c} title={c} aria-label={c} onclick={() => setColor(c)} data-color={c}></button>
 				{/each}
 			</div>
-			{#if label?.t}
+			{#if color}
 				<div class="mx-1.5 my-1 h-px bg-[#353535]"></div>
-				<button class="{item} w-full" onclick={() => m?.type === 'label' && (con.setLabel(m.key, ''), menu.close())}>{t.remove_label()}</button>
+				<button class="{item} w-full" onclick={() => setColor('')} data-color-none>{t.remove_color()}</button>
 			{/if}
 		</Popover.Content>
 	</Popover.Portal>

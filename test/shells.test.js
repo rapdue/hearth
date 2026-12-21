@@ -2,7 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { resolveShell, listShells } = require('../pty-sessions');
 
-const win = { platform: 'win32', exists: () => false };
+// A Windows machine with PowerShell 7 on PATH.
+const win = { platform: 'win32', env: { PATH: 'C:\\pw7;C:\\Windows' }, exists: p => p === 'C:\\pw7\\pwsh.exe' };
 
 test('resolveShell on win32 matches the previous hard-coded launch table', () => {
   assert.deepEqual(resolveShell('cmd', win), { file: 'cmd.exe', args: [] });
@@ -68,4 +69,13 @@ test('resolveShell supports resume by id, __last__, and rejects unsafe ids', () 
   assert.deepEqual(resolveShell('agy', { ...win, resume: '__last__' }).args.at(-1), 'Write-Host ""; agy --continue');
   assert.deepEqual(resolveShell('agy', { ...win, resume: 'abc-123' }).args.at(-1), 'Write-Host ""; agy --conversation abc-123');
   assert.deepEqual(resolveShell('claude', { ...win, resume: 'bad; calc' }).args.at(-1), 'Write-Host ""; claude');
+});
+
+test('resolveShell on Windows without PowerShell 7 uses Windows PowerShell for pwsh tabs and AI CLIs', () => {
+  const noPwsh = { platform: 'win32', env: { PATH: 'C:\\Windows\\System32', ProgramFiles: 'C:\\PF' }, exists: () => false };
+  assert.deepEqual(resolveShell('pwsh', noPwsh), { file: 'powershell.exe', args: ['-NoLogo'] });
+  assert.deepEqual(resolveShell(undefined, noPwsh), { file: 'powershell.exe', args: ['-NoLogo'] });
+  assert.equal(resolveShell('claude', noPwsh).file, 'powershell.exe');
+  const pf = { ...noPwsh, exists: p => p === 'C:\\PF\\PowerShell\\7\\pwsh.exe' };
+  assert.equal(resolveShell('pwsh', pf).file, 'C:\\PF\\PowerShell\\7\\pwsh.exe');
 });

@@ -3,7 +3,7 @@
 
 import { AGENTS, type AgentId } from '#lib/agents.js';
 import { localDay } from '#lib/format.js';
-import { labelOf, type StoredLabels } from '#lib/labels.js';
+import { colorOf, type StoredLabels } from '#lib/labels.js';
 
 export type ProvStats = {
 	turns?: number;
@@ -79,7 +79,7 @@ export function days14(ps: Record<string, ProvStats>, keys: string[], now = Date
 
 /**
  * AI CLI running time per section folder. Folders that differ only in case are one section on
- * Windows; names and label colours come from the sidebar's settings.
+ * Windows; names and colours come from the sidebar's settings.
  */
 export function sectionRows(
 	sections: Record<string, { tot: number; tod: number }>,
@@ -96,8 +96,7 @@ export function sectionRows(
 	return Object.entries(secs)
 		.map(([key, g]) => {
 			const name = names[key] || g.dir.split(/[\\/]/).filter(Boolean).pop() || g.dir;
-			const lab = labelOf(labels, key);
-			return { key, dir: g.dir, name, label: lab ? `${name} · ${lab.t}` : name, color: lab?.c || '#73c991', tot: g.tot, tod: g.tod };
+			return { key, dir: g.dir, name, label: name, color: colorOf(labels, key) || '#73c991', tot: g.tot, tod: g.tod };
 		})
 		.sort((a, b) => b.tot - a.tot);
 }

@@ -192,3 +192,17 @@ test('a size change by one window is announced to the other windows', () => {
   assert.deepEqual(a.events.at(-1), { type: 'resize', cols: 90, rows: 30 });
   assert.deepEqual(b.events.at(-1), { type: 'resize', cols: 90, rows: 30 });
 });
+
+test('a shell that cannot be started is reported in the tab, pwsh falls back to Windows PowerShell', () => {
+  const tried = [];
+  const failing = ok => (file, args) => { tried.push(file); if (!ok(file)) throw new Error('File not found: '); return createFakePty().spawn(file, args); };
+  const win = { exists: () => true, homedir: () => 'C:\\h', platform: 'win32', env: { PATH: '' } };
+  const s1 = createPtySessions({ ...win, spawn: failing(f => f === 'powershell.exe') });
+  const l1 = createListener();
+  s1.attach(opts({ shell: 'pwsh' }), l1);
+  assert.deepEqual(tried.slice(-1), ['powershell.exe']);
+  const s2 = createPtySessions({ ...win, spawn: failing(() => false) });
+  const l2 = createListener();
+  assert.doesNotThrow(() => s2.attach(opts({ shell: 'cmd' }), l2).write('x'));
+  assert.match(JSON.stringify(l2.events || l2), /Could not start cmd\.exe/);
+});

@@ -1,10 +1,10 @@
 // The one pop-up of the console at a time: the "new console" menu of a folder, the sort menu or
-// the label editor of a section. Opened next to the element that was clicked.
+// the colour picker of a section. Opened next to the element that was clicked.
 
 export type MenuState =
 	| { type: 'new'; cwd: string; anchor: HTMLElement }
 	| { type: 'sort'; anchor: HTMLElement }
-	| { type: 'label'; key: string; anchor: HTMLElement }
+	| { type: 'color'; key: string; anchor: HTMLElement }
 	| null;
 
 class Menu {

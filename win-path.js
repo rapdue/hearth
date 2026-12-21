@@ -1,0 +1,40 @@
+// Windows: a program started from Explorer (the desktop app, the installer's shortcut) gets the
+// PATH Explorer had at login. Tools installed later (PowerShell 7, npm CLIs such as Copilot) are
+// then "not found" until the next login. This reads the current PATH from the registry, as a new
+// terminal would, and adds the folders the process does not know yet.
+const { execFileSync } = require('child_process');
+
+const KEYS = ['HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', 'HKCU\\Environment'];
+
+/** The Path value from `reg query <key> /v Path` output, or ''. */
+function parseRegPath(out) {
+  const m = /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.*)$/im.exec(String(out || ''));
+  return m ? m[1].trim() : '';
+}
+
+/** Expands %VAR% (case-insensitive) from env; unknown variables stay as they are. */
+function expandVars(s, env) {
+  const lower = Object.fromEntries(Object.entries(env).map(([k, v]) => [k.toLowerCase(), v]));
+  return s.replace(/%([^%;]+)%/g, (all, k) => lower[k.toLowerCase()] ?? all);
+}
+
+/** PATH with the registry folders (machine, then user) that are missing from current appended. */
+function mergePath(current, regPaths, env) {
+  const parts = String(current || '').split(';').filter(Boolean);
+  const seen = new Set(parts.map(p => p.replace(/[\\/]+$/, '').toLowerCase()));
+  for (const r of regPaths)
+    for (const p of expandVars(r, env).split(';').map(x => x.trim()).filter(Boolean)) {
+      const k = p.replace(/[\\/]+$/, '').toLowerCase();
+      if (!seen.has(k)) { seen.add(k); parts.push(p); }
+    }
+  return parts.join(';');
+}
+
+/** Updates env's PATH from the registry (Windows only; errors leave it as it is). */
+function refreshWinPath(env = process.env, query = key => execFileSync('reg', ['query', key, '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 5000 })) {
+  const reg = KEYS.map(k => { try { return parseRegPath(query(k)); } catch { return ''; } });
+  const name = Object.keys(env).find(k => k.toLowerCase() === 'path') || 'Path';
+  env[name] = mergePath(env[name], reg, env);
+}
+
+module.exports = { parseRegPath, expandVars, mergePath, refreshWinPath };

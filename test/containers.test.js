@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { listContainers, addContainers, parseLabels } = require('../containers');
+const { listContainers, addContainers, parseLabels, containerUrls } = require('../containers');
 
 const podmanOut = JSON.stringify([
   { Names: ['shop-web-1'], State: 'running', Labels: { 'com.docker.compose.project.working_dir': 'C:\\work\\Shop\\', 'com.docker.compose.service': 'web' } },
@@ -29,7 +29,7 @@ test('Podman array output groups by compose folder, case and trailing slash igno
 
 test('Docker JSON-lines output is understood', () => {
   const by = addContainers({}, 'Docker', dockerOut);
-  assert.deepStrictEqual(by['/home/u/api'], { running: 1, total: 1, services: ['app: running'], engines: ['Docker'] });
+  assert.deepStrictEqual(by['/home/u/api'], { running: 1, total: 1, services: ['app: running'], engines: ['Docker'], urls: [] });
 });
 
 test('listContainers merges both engines and survives a missing one', async () => {
@@ -46,4 +46,32 @@ test('listContainers merges both engines and survives a missing one', async () =
 test('on Linux the compose folder keeps its case', () => {
   const by = addContainers({}, 'Docker', JSON.stringify({ Names: 'a', State: 'running', Labels: 'com.docker.compose.project.working_dir=/home/u/App' }), 'linux');
   assert.deepStrictEqual(Object.keys(by), ['/home/u/App']);
+});
+
+test('containerUrls: Traefik hosts (https with TLS or websecure) and published web ports', () => {
+  const labels = {
+    'traefik.enable': 'true',
+    'traefik.http.routers.shop.rule': 'Host(`shop.example.test`)',
+    'traefik.http.routers.shop.entrypoints': 'web',
+    'traefik.http.routers.shop-secure.rule': 'Host(`shop.example.test`) || Host(`www.example.test`)',
+    'traefik.http.routers.shop-secure.tls': 'true',
+    'traefik.http.routers.api.rule': 'Host(`api.example.test`) && PathPrefix(`/v1`)',
+  };
+  const ports = [
+    { host_ip: '127.0.0.1', container_port: 80, host_port: 8080, range: 1, protocol: 'tcp' },
+    { host_ip: '127.0.0.1', container_port: 443, host_port: 18443, range: 1, protocol: 'tcp' },
+    { host_ip: '', container_port: 5432, host_port: 5432, range: 1, protocol: 'tcp' },
+    { host_ip: '', container_port: 53, host_port: 5353, range: 1, protocol: 'udp' },
+  ];
+  assert.deepStrictEqual(containerUrls(labels, ports), ['https://shop.example.test/', 'https://www.example.test/', 'http://api.example.test/', 'http://localhost:8080/', 'https://localhost:18443/']);
+  assert.deepStrictEqual(containerUrls({ 'traefik.enable': 'false', 'traefik.http.routers.x.rule': 'Host(`x.test`)' }, null), []);
+  assert.deepStrictEqual(containerUrls({}, '0.0.0.0:3000->3000/tcp, :::3000->3000/tcp, 0.0.0.0:6379->6379/tcp'), ['http://localhost:3000/']);
+});
+
+test('only running containers contribute URLs', () => {
+  const out = JSON.stringify([
+    { Names: ['a'], State: 'running', Ports: [{ container_port: 80, host_port: 8081, protocol: 'tcp' }], Labels: { 'com.docker.compose.project.working_dir': '/p', 'com.docker.compose.service': 'a' } },
+    { Names: ['b'], State: 'exited', Ports: [{ container_port: 80, host_port: 8082, protocol: 'tcp' }], Labels: { 'com.docker.compose.project.working_dir': '/p', 'com.docker.compose.service': 'b' } },
+  ]);
+  assert.deepStrictEqual(addContainers({}, 'Podman', out, 'linux')['/p'].urls, ['http://localhost:8081/']);
 });

@@ -1,21 +1,27 @@
 // State of the console page: the open tabs, the sections (folders) of the sidebar, git info per
-// section, running time and notifications. Sections, names, labels and the tab list live in the
+// section, running time and notifications. Sections, names, colours and the tab list live in the
 // shared settings (database), so every Hearth window shows the same sidebar.
 
 import { get, post } from '#lib/api.js';
 import { AGENT_IDS, AGENTS, isAgent } from '#lib/agents.js';
 import { t } from '#lib/i18n.svelte.js';
-import { labelColor, labelOf, type StoredLabels } from '#lib/labels.js';
+import { colorOf, type StoredLabels } from '#lib/labels.js';
 import { settings } from '#lib/settings.svelte.js';
 import { baseName } from '#lib/format.js';
 import { Tab, type TabHost, type TabMeta } from './tab.svelte.js';
 
 export type Shell = { id: string; name: string; icon: string };
-export type AiCli = { cmd: string; name: string; url: string; install: string; installed: boolean };
+/** An AI CLI and how to install it; main: one of the five Hearth opens tabs for. */
+export type AiCli = { cmd: string; name: string; url: string; install: string; installed: boolean; main?: boolean };
+/** Installed and newest version of an AI CLI, and the command that updates it. */
+export type CliVersion = { cmd: string; version: string; latest: string; update: string; outdated: boolean };
 export type GInfo = { branch: string; ins: number; del: number; name: string };
-export type Pod = { running: number; total: number; services: string[]; engines?: string[] };
+/** Containers of a section's compose project; urls: web addresses of the running ones. */
+export type Pod = { running: number; total: number; services: string[]; engines?: string[]; urls?: string[] };
 /** A sidebar page (workspace) with its own sections, e.g. work and private. */
 export type Page = { id: string; name: string };
+/** The page that shows the sections of every page. */
+export const ALL = '__all__';
 export type SortMode = 'fixed' | 'alpha' | 'done';
 /** A section in the sidebar. `page`: its page's name when it is shown from another page (search). */
 export type Group = { key: string; cwd: string; name: string; list: Tab[]; page?: string };
@@ -31,6 +37,8 @@ class ConsoleStore implements TabHost {
 	shells = $state<Shell[]>([]);
 	shellsOk = $state(false);
 	aiclis = $state<AiCli[] | null>(null);
+	cliVersions = $state<CliVersion[] | null>(null);
+	cliChecking = $state(false);
 	aiTime = $state<{ day: string; sec: Record<string, number> }>({ day: '', sec: zeroSec() });
 	/** Repo shown in the git view ('' = none); follows the URL (?git=). */
 	gitRepo = $state('');
@@ -83,10 +91,10 @@ class ConsoleStore implements TabHost {
 		return settings.json('consoleSecPage', {});
 	}
 	#page = $state(localStorage.consolePage || '');
-	/** The page shown in this window. */
+	/** The page shown in this window (ALL: every page's sections). */
 	get page(): string {
 		const p = this.pages;
-		return p.some((x) => x.id === this.#page) ? this.#page : p[0].id;
+		return this.#page === ALL || p.some((x) => x.id === this.#page) ? this.#page : p[0].id;
 	}
 	set page(id: string) {
 		this.#page = id;
@@ -103,7 +111,7 @@ class ConsoleStore implements TabHost {
 	}
 	/** A new section goes on the open page. */
 	#placeNew(key: string) {
-		if (!this.secPage[key]) this.#assign(key, this.page);
+		if (!this.secPage[key]) this.#assign(key, this.page === ALL ? this.pages[0].id : this.page);
 	}
 	addPage(name: string) {
 		const id = 'p' + Date.now().toString(36);
@@ -136,18 +144,18 @@ class ConsoleStore implements TabHost {
 	}
 	/** Shows the page left (-1) or right (+1) of the open one. */
 	stepPage(dir: -1 | 1) {
-		const p = this.pages, i = p.findIndex((x) => x.id === this.page);
-		this.page = p[(i + dir + p.length) % p.length].id;
+		const p = [ALL, ...this.pages.map((x) => x.id)], i = p.indexOf(this.page);
+		this.page = p[(i + dir + p.length) % p.length];
 	}
 	/** Moves a section (key) to another page. */
 	moveToPage(key: string, page: string) {
-		this.#assign(key, page);
+		if (page !== ALL) this.#assign(key, page);
 	}
 	/** Running and finished tabs per page, for the dots on the page bar. */
 	pageState(id: string) {
 		let working = false, done = false;
 		for (const t of this.tabs) {
-			if (this.pageOf(this.pk(t.cwd)) !== id) continue;
+			if (id !== ALL && this.pageOf(this.pk(t.cwd)) !== id) continue;
 			if (t.working) working = true;
 			else if (t.unread) done = true;
 		}
@@ -171,7 +179,7 @@ class ConsoleStore implements TabHost {
 		const win = settings.env.platform === 'win32';
 		return { pwsh: 'pwsh', powershell: 'PowerShell', cmd: 'cmd', bash: win ? 'Git Bash' : 'bash', wsl: 'WSL', shell: 'Shell', zsh: 'zsh', fish: 'fish', ...Object.fromEntries(AGENT_IDS.map((k) => [k, AGENTS[k].short])) };
 	}
-	labelOf = (key: string) => labelOf(this.labels, key);
+	colorOf = (key: string) => colorOf(this.labels, key);
 	baseDir = () => this.cur?.cwd || settings.homeDir();
 
 	// ---- lifecycle ----
@@ -215,6 +223,7 @@ class ConsoleStore implements TabHost {
 			.catch(() => {});
 		this.fetchPodman();
 		this.fetchAllInfo();
+		this.loadCliVersions();
 		this.#intervals.push(
 			setInterval(() => this.flushAiTime(false), 10000),
 			setInterval(() => this.#tick(), 1000),
@@ -310,7 +319,7 @@ class ConsoleStore implements TabHost {
 		const t = this.cur;
 		if (!t) return;
 		// A tab on another page (notification, history): show its page.
-		if (!keepView) this.page = this.pageOf(this.pk(t.cwd));
+		if (!keepView && this.page !== ALL) this.page = this.pageOf(this.pk(t.cwd));
 		t.unread = false;
 		this.saveMeta();
 		requestAnimationFrame(() => {
@@ -404,10 +413,10 @@ class ConsoleStore implements TabHost {
 		settings.setJson('consoleGrpNames', names);
 	}
 
-	setLabel(key: string, text: string, color?: string) {
-		const tx = (text || '').trim();
+	/** Colour of a section ('' removes it). */
+	setColor(key: string, color: string) {
 		const labels = { ...this.labels };
-		if (tx) labels[key] = { t: tx, c: color || this.labelOf(key)?.c || labelColor(tx) };
+		if (color) labels[key] = { c: color };
 		else delete labels[key];
 		settings.setJson('consoleLabels', labels);
 	}
@@ -444,8 +453,7 @@ class ConsoleStore implements TabHost {
 		this.secs = secs;
 	}
 
-	/** The sidebar's sections with their tabs: those of the open page, or with a search text those
-	 *  of every page that match it; sorted. */
+	/** The sidebar's sections with their tabs on the open page, filtered by the search text and sorted. */
 	groups(q: string): Group[] {
 		q = q.trim().toLowerCase();
 		const page = this.page, pageName = Object.fromEntries(this.pages.map((p) => [p.id, p.name]));
@@ -453,20 +461,22 @@ class ConsoleStore implements TabHost {
 		const names = this.grpNames;
 		for (const dir of this.secs) {
 			const key = this.pk(dir), name = baseName(dir);
-			if (q && !dir.toLowerCase().includes(q) && !(names[key] || name).toLowerCase().includes(q) && !(this.labelOf(key)?.t || '').toLowerCase().includes(q)) continue;
+			if (q && !dir.toLowerCase().includes(q) && !(names[key] || name).toLowerCase().includes(q)) continue;
 			if (!groups.has(key)) groups.set(key, { key, cwd: dir, name, list: [] });
 		}
 		for (const tab of this.tabs) {
 			const key = this.pk(tab.cwd), gi = this.ginfo[key];
-			if (q && !tab.title.toLowerCase().includes(q) && !tab.cwd.toLowerCase().includes(q) && !(gi?.branch || '').toLowerCase().includes(q) && !(this.labelOf(key)?.t || '').toLowerCase().includes(q)) continue;
+			if (q && !tab.title.toLowerCase().includes(q) && !tab.cwd.toLowerCase().includes(q) && !(gi?.branch || '').toLowerCase().includes(q)) continue;
 			if (!groups.has(key)) groups.set(key, { key, cwd: tab.cwd, name: gi?.name || baseName(tab.cwd), list: [] });
 			groups.get(key)!.list.push(tab);
 		}
+		// The search covers the open page only; the page ALL shows (and searches) every page,
+		// naming each section's page.
 		const list = [...groups.values()].filter((g) => {
 			const p = this.pageOf(g.key);
-			if (p === page) return true;
-			g.page = pageName[p];
-			return !!q;
+			if (page !== ALL) return p === page;
+			if (this.pages.length > 1) g.page = pageName[p];
+			return true;
 		});
 		// fixed = order they were opened (drag to move), alpha = by name, done = sections with a
 		// finished tab first, most recent first, the rest as fixed.
@@ -506,6 +516,27 @@ class ConsoleStore implements TabHost {
 			/* no containers */
 		}
 	}
+	/** Versions of the AI CLIs (the server caches them for an hour; refresh checks again). */
+	async loadCliVersions(refresh = false) {
+		if (this.cliChecking) return;
+		this.cliChecking = true;
+		try {
+			this.cliVersions = (await get<{ clis: CliVersion[] }>('cliversions', { refresh })).clis;
+		} catch {
+			/* keep */
+		} finally {
+			this.cliChecking = false;
+		}
+	}
+	get outdatedClis() {
+		return (this.cliVersions || []).filter((c) => c.outdated).length;
+	}
+	/** Runs a CLI's update command in a new tab. */
+	updateCli(c: CliVersion, name: string) {
+		const tab = this.addTab(this.baseDir(), this.defShell, { title: t.update_tab({ name }), customTitle: true });
+		tab.pendingInput = c.update + '\r';
+	}
+
 	async loadAiClis() {
 		try {
 			const j = await get<AiCli[]>('aiclis');

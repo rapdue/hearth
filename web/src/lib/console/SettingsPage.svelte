@@ -5,20 +5,25 @@
 	import { t } from '#lib/i18n.svelte.js';
 	import { settings } from '#lib/settings.svelte.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { con } from './store.svelte.js';
+	import { con, type AiCli } from './store.svelte.js';
 	import AgentIcon from './AgentIcon.svelte';
 	import PageHead from './PageHead.svelte';
+	import CliVersion from './CliVersion.svelte';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
 	let { onback, sideW = $bindable() }: { onback: () => void; sideW: string } = $props();
 
 	onMount(() => {
 		con.loadAiClis();
+		con.loadCliVersions();
 	});
 
 	const notif = $derived(settings.get('consoleNotify') === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted');
 	const B = $derived(settings.env.app ? settings.env.browser : null);
 	const moreOpen = $derived(settings.get('moreAi') === '1');
-	const notInstalled = $derived((con.aiclis || []).filter((c) => !c.installed));
+	const others = $derived((con.aiclis || []).filter((c) => !c.main));
+	const notInstalled = $derived(others.filter((c) => !c.installed));
+	const mainCli = (k: string) => con.aiclis?.find((c) => c.main && c.cmd === k);
 	let bport = $state(0);
 	$effect(() => {
 		if (B) bport = B.port;
@@ -131,19 +136,34 @@
 			<Switch checked={settings.get('allb') === '1'} onCheckedChange={(on) => settings.set('allb', on ? '1' : '0')} data-set="allb" />
 		</div>
 
-		<div class={head} title={t.ai_lookup_tip()}>{t.ai_assistants()}</div>
+		<div class="{head} flex items-center gap-2" title={t.ai_lookup_tip()}>
+			{t.ai_assistants()}
+			<button
+				class="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-normal tracking-normal normal-case hover:bg-hover-2 hover:text-[#ddd] disabled:opacity-50"
+				title={t.check_updates()}
+				disabled={con.cliChecking}
+				onclick={() => con.loadCliVersions(true)}
+				data-check-updates><RefreshCw class="size-3 {con.cliChecking ? 'animate-spin' : ''}" />{t.check_updates()}</button
+			>
+		</div>
 		{#each AGENT_IDS as k (k)}
 			<div class={row}>
 				<AgentIcon kind={k} size={20} dim={okOf(k) === false} />
 				<span class={lab}>{AGENTS[k].full}</span>
-				<span class="text-[11px] {ist(okOf(k))}" data-ai={k}>{okOf(k) === null ? '…' : okOf(k) ? t.installed() : t.not_found()}</span>
+				{#if okOf(k)}
+					<CliVersion cmd={k} name={AGENTS[k].short} onupdate={onback} />
+				{:else if okOf(k) === null}
+					<span class="text-[11px] text-dim" data-ai={k}>…</span>
+				{:else}
+					{@render installBtn(mainCli(k), k)}
+				{/if}
 			</div>
 		{/each}
-		{#each (con.aiclis || []).filter((c) => c.installed) as c (c.cmd)}
+		{#each others.filter((c) => c.installed) as c (c.cmd)}
 			<div class={row}>
 				<AgentIcon kind="" fallback={c.name[0]} size={20} />
 				<span class={lab} title={c.cmd}>{c.name}</span>
-				<span class="text-[11px] text-ok">{t.installed()}</span>
+				<CliVersion cmd={c.cmd} name={c.name} onupdate={onback} />
 			</div>
 		{/each}
 		<button class="{head} flex w-full cursor-pointer items-center gap-1 text-left hover:text-[#bbb]" title={t.more_ai_tip()} onclick={() => settings.set('moreAi', moreOpen ? '0' : '1')} data-set="moreai">
@@ -159,18 +179,7 @@
 					<div class={row}>
 						<AgentIcon kind="" fallback={c.name[0]} size={20} dim />
 						<span class={lab} title={c.cmd}>{c.name}</span>
-						<a class="text-link hover:underline" href={c.url} target="_blank" rel="noopener" title={t.website()}>↗</a>
-						{#if c.install}
-							<button
-								class={btn}
-								title={c.install}
-								onclick={() => {
-									onback();
-									con.installCli(c);
-								}}
-								data-inst={c.cmd}>{t.install()}</button
-							>
-						{/if}
+						{@render installBtn(c, c.cmd)}
 					</div>
 				{:else}
 					<div class={row}><span class="text-[11px] text-dim">{t.all_installed()}</span></div>
@@ -192,3 +201,22 @@
 		{#if settings.env.version}<div class="px-3.5 pt-4 text-[11px] text-dim-2">Hearth v{settings.env.version}</div>{/if}
 	</div>
 </div>
+
+{#snippet installBtn(c: AiCli | undefined, cmd: string)}
+	<span class="flex flex-none items-center gap-2" data-ai={cmd} data-missing>
+		{#if c?.url}<a class="text-link hover:underline" href={c.url} target="_blank" rel="noopener" title={t.website()}>↗</a>{/if}
+		{#if c?.install}
+			<button
+				class={btn}
+				title={c.install}
+				onclick={() => {
+					onback();
+					con.installCli(c);
+				}}
+				data-inst={cmd}>{t.install()}</button
+			>
+		{:else}
+			<span class="text-[11px] text-dim">{t.not_found()}</span>
+		{/if}
+	</span>
+{/snippet}

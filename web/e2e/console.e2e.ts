@@ -17,7 +17,7 @@ test('a terminal runs commands and survives a reload', async ({ page }) => {
 	await expect(terminalText(page)).toContainText('hello-e2e');
 });
 
-test('sections: add by path, rename, label, filter', async ({ page }) => {
+test('sections: add by path, rename, colour, filter', async ({ page }) => {
 	const dir = tempDir('sec');
 	await page.goto('/');
 	await page.locator('[data-q]').fill(dir);
@@ -30,16 +30,21 @@ test('sections: add by path, rename, label, filter', async ({ page }) => {
 	await page.keyboard.press('Enter');
 	await expect(grp.locator('[data-gt]')).toHaveText('Project');
 
-	await grp.locator('[data-lab-edit]').click();
-	await page.locator('[data-label-input]').fill('work');
-	await page.keyboard.press('Enter');
-	await grp.locator('[data-lab]').click();
-	await expect(page.locator('[data-q]')).toHaveValue('work');
-	await expect(page.locator('.grp')).toHaveCount(1);
+	// A colour tints the section; there is no label badge.
+	await grp.locator('[data-color-edit]').click();
+	await page.locator('[data-menu=color] [data-color="#c586c0"]').click();
+	await expect(grp).toHaveClass(/\blab\b/);
+	await expect(grp.locator('[data-lab]')).toHaveCount(0);
 
-	// Names and labels are shared through the server: still there after a reload.
+	// The search filters the sections of the open page.
+	await page.locator('[data-q]').fill('hearth-e2e-sec');
+	await expect(page.locator('.grp')).toHaveCount(1);
+	await page.locator('[data-q]').fill('');
+
+	// Names and colours are shared through the server: still there after a reload.
 	await page.reload();
 	await expect(page.locator('.grp [data-gt]', { hasText: 'Project' })).toBeVisible();
+	await expect(page.locator('.grp.lab')).toHaveCount(1);
 });
 
 test('settings are saved and the language switches', async ({ page }) => {
@@ -66,18 +71,18 @@ test('folders, history and file view open in the sidebar', async ({ page }) => {
 	await expect(page.locator('[data-filesview]')).toBeVisible();
 });
 
-test('pages: each shows its own sections; search, move and delete', async ({ page }) => {
+test('pages: each shows its own sections; All, search, move and delete', async ({ page }) => {
 	const dir = tempDir('priv');
 	await page.goto('/');
 	await expect(page.locator('.grp')).toHaveCount(1);
 	const chips = page.locator('[data-page-id]');
-	await expect(chips).toHaveCount(1);
+	await expect(chips).toHaveCount(2); // All + Main
 
 	// A new page starts empty and is renamed right away.
 	await page.locator('[data-page-add]').click();
 	await page.keyboard.insertText('Private');
 	await page.keyboard.press('Enter');
-	await expect(chips).toHaveCount(2);
+	await expect(chips).toHaveCount(3);
 	await expect(page.locator('[data-page-id][data-on]')).toHaveText('Private');
 	await expect(page.locator('.grp')).toHaveCount(0);
 
@@ -89,22 +94,27 @@ test('pages: each shows its own sections; search, move and delete', async ({ pag
 	await expect(page.locator('.grp')).toHaveCount(1);
 	await expect(page.locator('.grp [data-on-page]')).toHaveCount(0);
 
-	// The search finds sections on every page and names the other page.
+	// The search covers the open page only; All shows and searches every page.
 	await page.locator('[data-q]').fill('hearth-e2e-priv');
+	await expect(page.locator('.grp')).toHaveCount(0);
+	await chips.first().click();
+	await expect(page.locator('.grp')).toHaveCount(1);
 	await expect(page.locator('.grp [data-on-page]')).toHaveText('Private');
 	await page.locator('[data-q]').fill('');
+	await expect(page.locator('.grp')).toHaveCount(2);
+	await chips.nth(1).click();
 
 	// Drag the first page's section onto "Private".
-	await page.locator('.grp .gh').first().dragTo(chips.nth(1));
+	await page.locator('.grp .gh').first().dragTo(chips.nth(2));
 	await expect(page.locator('.grp')).toHaveCount(0);
 	await page.keyboard.press('Control+PageDown');
 	await expect(page.locator('.grp')).toHaveCount(2);
 
 	// Pages are shared: still there after a reload. Deleting one moves its sections to the first.
 	await page.reload();
+	await expect(chips).toHaveCount(3);
+	await chips.nth(2).hover();
+	await chips.nth(2).locator('[data-page-del]').click();
 	await expect(chips).toHaveCount(2);
-	await chips.nth(1).hover();
-	await chips.nth(1).locator('[data-page-del]').click();
-	await expect(chips).toHaveCount(1);
 	await expect(page.locator('.grp')).toHaveCount(2);
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Tag from '@lucide/svelte/icons/tag';
+	import Palette from '@lucide/svelte/icons/palette';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import FolderOpen from '@lucide/svelte/icons/folder-symlink';
 	import { t } from '#lib/i18n.svelte.js';
@@ -9,10 +9,10 @@
 	import TabCard from './TabCard.svelte';
 	import { revealPath } from './actions.js';
 
-	let { g, onlabel }: { g: Group; onlabel: (text: string) => void } = $props();
+	let { g }: { g: Group } = $props();
 	const drag = con.drag;
 
-	const L = $derived(con.labelOf(g.key));
+	const color = $derived(con.colorOf(g.key));
 	const col = $derived(con.collapsed.has(g.key));
 	const work = $derived(g.list.some((x) => x.working));
 	const gi = $derived(con.ginfo[g.key]);
@@ -26,10 +26,10 @@
 <div
 	class={[
 		'grp flex-none overflow-hidden rounded-lg border',
-		{ lab: !!L, 'opacity-45': drag.key === g.key, 'border-[#6b5324]': work, 'border-[#2c2c2c]': !work && !L },
+		{ lab: !!color, 'opacity-45': drag.key === g.key, 'border-[#6b5324]': work, 'border-[#2c2c2c]': !work && !color },
 		drag.over === g.key && (drag.after ? 'border-b-2 border-b-link' : 'border-t-2 border-t-link')
 	]}
-	style:--lc={L?.c}
+	style:--lc={color || undefined}
 	role="group"
 	data-k={g.key}
 	ondragover={(e) => {
@@ -75,15 +75,10 @@
 				data-gt>{con.grpNames[g.key] || g.name}</span
 			>
 		{/if}
-		{#if L}
-			<button class="glab max-w-[90px] flex-none cursor-pointer truncate rounded-[9px] border px-1.5 py-px text-[10px] font-semibold" title={t.filter_by_label()} onclick={(e) => (e.stopPropagation(), onlabel(L.t))} data-lab
-				>{L.t}</button
-			>
-		{/if}
 		{#if g.page}<span class="max-w-[80px] flex-none truncate rounded-[9px] border border-[#3c3c3c] px-1.5 py-px text-[10px] text-[#aaa]" title={t.on_page({ name: g.page })} data-on-page>{g.page}</span>{/if}
 		{#if work}<span class="spin" title={t.session_running()}></span>{/if}
 		<span class="flex-1"></span>
-		<button class={ga} title={t.set_label()} onclick={(e) => (e.stopPropagation(), menu.toggle({ type: 'label', key: g.key, anchor: e.currentTarget }))} data-lab-edit><Tag class="size-[13px]" /></button>
+		<button class={ga} title={t.set_color()} onclick={(e) => (e.stopPropagation(), menu.toggle({ type: 'color', key: g.key, anchor: e.currentTarget }))} data-color-edit><Palette class="size-[13px]" /></button>
 		<button class={ga} title={t.rename_section()} onclick={(e) => (e.stopPropagation(), (con.renaming = { kind: 'grp', id: g.key }))} data-ren-grp>✎</button>
 		<button class={ga} title={t.new_tab_here()} onclick={(e) => (e.stopPropagation(), menu.toggle({ type: 'new', cwd: g.cwd, anchor: e.currentTarget }))} data-add>+</button>
 		<button class={ga} title={t.close_section()} onclick={(e) => (e.stopPropagation(), con.closeGroup(g.key))} data-close-grp>×</button>
@@ -105,10 +100,18 @@
 		</button>
 	{/if}
 	{#if pod}
-		<div class="flex items-center gap-1.5 border-b border-[#282828] px-2.5 pt-0.5 pb-1.5 text-[11px] {pod.running ? 'text-ok' : 'text-dim'}" title={pod.services.join('\n')}>
+		<div class="flex items-center gap-1.5 {pod.urls?.length ? '' : 'border-b border-[#282828]'} px-2.5 pt-0.5 pb-1.5 text-[11px] {pod.running ? 'text-ok' : 'text-dim'}" title={pod.services.join('\n')}>
 			<span class="size-[7px] flex-none rounded-full {pod.running ? 'bg-ok' : 'bg-[#666]'}"></span>
 			<span>{(pod.engines || []).join(' + ') || 'Podman'} {pod.running}/{pod.total} {pod.running ? t.pod_running() : t.pod_stopped()}</span>
 		</div>
+		{#if pod.urls?.length}
+			<div class="-mt-1 flex flex-wrap gap-x-2 gap-y-0.5 border-b border-[#282828] px-2.5 pb-1.5 pl-[23px] font-mono text-[10.5px]" data-pod-urls>
+				{#each pod.urls.slice(0, 3) as u (u)}
+					<a class="max-w-full truncate text-link hover:underline" href={u} target="_blank" rel="noopener" title={u}>{u.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a>
+				{/each}
+				{#if pod.urls.length > 3}<span class="text-dim" title={pod.urls.slice(3).join('\n')}>+{pod.urls.length - 3}</span>{/if}
+			</div>
+		{/if}
 	{/if}
 	{#if !col && g.list.length}
 		<div class="flex flex-col gap-1 px-1.5 pt-1 pb-1.5">
@@ -130,14 +133,6 @@
 	}
 	.grp.lab .gh:hover {
 		background: color-mix(in srgb, var(--lc) 12%, #1f1f1f);
-	}
-	.glab {
-		color: var(--lc);
-		background: color-mix(in srgb, var(--lc) 16%, transparent);
-		border-color: color-mix(in srgb, var(--lc) 45%, transparent);
-	}
-	.glab:hover {
-		background: color-mix(in srgb, var(--lc) 28%, transparent);
 	}
 	.gsub:hover .br,
 	.gsub.on .br {

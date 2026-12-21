@@ -24,7 +24,7 @@
 		</button>
 	{/if}
 	{#each groups as g (g.key)}
-		<SectionGroup {g} onlabel={(l) => (query = l)} />
+		<SectionGroup {g} />
 	{:else}
 		{#if !hint}<div class="p-3 text-center text-dim-2">{t.no_tabs()}</div>{/if}
 	{/each}

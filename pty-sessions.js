@@ -16,7 +16,7 @@ const resumeArgs = (resume, resumeFlag, continueFlag) =>
   resume === '__last__' ? ` ${continueFlag}` : (resume && SAFE_ID.test(resume) ? ` ${resumeFlag} ${resume}` : '');
 const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue') => ({
   id, name, icon, probe: cmd,
-  launch: ({ resume } = {}) => ({ file: 'pwsh.exe', args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${cmd}${resumeArgs(resume, resumeFlag, continueFlag)}`] }),
+  launch: ({ resume, ps = 'pwsh.exe' } = {}) => ({ file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${cmd}${resumeArgs(resume, resumeFlag, continueFlag)}`] }),
   launchUnix: ({ resume, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
 });
 const AGENT_DEFS = [
@@ -27,7 +27,7 @@ const AGENT_DEFS = [
   cliShell('opencode', 'OpenCode', '◇', 'opencode', '--session', '--continue'),
 ];
 const SHELL_DEFS = [
-  { id: 'pwsh', name: 'PowerShell (pwsh)', icon: '>_', probe: 'pwsh.exe', launch: () => ({ file: 'pwsh.exe', args: ['-NoLogo'] }) },
+  { id: 'pwsh', name: 'PowerShell (pwsh)', icon: '>_', probe: 'pwsh.exe', launch: ({ ps = 'pwsh.exe' } = {}) => ({ file: ps, args: ['-NoLogo'] }) },
   { id: 'powershell', name: 'Windows PowerShell', icon: '>_', probe: null, launch: () => ({ file: 'powershell.exe', args: ['-NoLogo'] }) },
   { id: 'cmd', name: 'Command Prompt (cmd)', icon: 'c:', probe: null, launch: () => ({ file: 'cmd.exe', args: [] }) },
   { id: 'bash', name: 'Git Bash', icon: '$_', probe: 'bash.exe', alsoOk: ctx => !!findGitBash(ctx.exists),
@@ -51,6 +51,16 @@ const UNIX_SHELL_DEFS = [
   ...AGENT_DEFS,
 ];
 
+// PowerShell 7 (pwsh.exe) is not part of Windows. Where it is missing, Windows PowerShell
+// (powershell.exe, always there) runs the pwsh tabs and the AI CLIs instead.
+const winOnPath = (cmd, { env = process.env, exists = fs.existsSync } = {}) =>
+  String(env.PATH || env.Path || '').split(';').filter(Boolean).some(d => exists(d.replace(/[\\/]+$/, '') + '\\' + cmd));
+const winPowerShell = ({ env = process.env, exists = fs.existsSync } = {}) => {
+  if (winOnPath('pwsh.exe', { env, exists })) return 'pwsh.exe';
+  const pf = env.ProgramFiles || 'C:\\Program Files';
+  return exists(pf + '\\PowerShell\\7\\pwsh.exe') ? pf + '\\PowerShell\\7\\pwsh.exe' : 'powershell.exe';
+};
+
 function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', env = process.env } = {}) {
   if (platform !== 'win32') {
     // A shell that is not installed (e.g. pwsh asked for by a tab from Windows) falls back to the login shell.
@@ -61,7 +71,7 @@ function resolveShell(id, { platform = process.platform, exists = fs.existsSync,
     return def.launchUnix ? def.launchUnix(ctx) : def.launch(ctx);
   }
   const def = SHELL_DEFS.find(d => d.id === (id || 'pwsh')) || SHELL_DEFS[0];
-  return def.launch({ exists, resume });
+  return def.launch({ exists, resume, ps: winPowerShell({ env, exists }) });
 }
 
 async function listShells({ platform = process.platform, exists = fs.existsSync, has, env = process.env }) {
@@ -102,7 +112,23 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       const { file, args } = resolveShell(shell, { platform, exists, resume, env });
       const ptyEnv = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
       delete ptyEnv.NO_COLOR;
-      const term = spawn(file, args, { name: 'xterm-256color', cols, rows, cwd: dir, env: ptyEnv });
+      const start = f => spawn(f, args, { name: 'xterm-256color', cols, rows, cwd: dir, env: ptyEnv });
+      let term;
+      try {
+        try { term = start(file); } catch (e) {
+          // pwsh.exe can be installed and still not be found, e.g. when it is not on the PATH this
+          // process got (installed after login, Store alias). Windows PowerShell takes the same args.
+          if (platform !== 'win32' || !/pwsh(\.exe)?$/i.test(file)) throw e;
+          term = start('powershell.exe');
+        }
+      } catch (e) {
+        // The program could not be started (e.g. not installed): say so in the tab instead of
+        // letting the error take down the server (and with it the desktop app).
+        listener.init({ cols, rows, fresh: true });
+        listener.data(`\r\n\x1b[31mCould not start ${file}: ${String(e && e.message || e).trim()}\x1b[0m\r\n`);
+        listener.exit(-1);
+        return { write() {}, resize() {}, detach() {} };
+      }
       sess = { term, buf: '', listeners: new Set([listener]), cols, rows };
       if (id) sessions.set(id, sess);
       listener.init({ cols, rows, fresh: true });
@@ -140,4 +166,4 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
   return { attach, kill };
 }
 
-module.exports = { createPtySessions, resolveShell, listShells, findGitBash, loginShell };
+module.exports = { createPtySessions, resolveShell, listShells, findGitBash, loginShell, winPowerShell };

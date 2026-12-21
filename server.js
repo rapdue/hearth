@@ -5,7 +5,8 @@ const os = require('os');
 const { execFile, spawn } = require('child_process');
 const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
-const { createPtySessions, listShells, loginShell } = require('./pty-sessions');
+const { createPtySessions, listShells, loginShell, winPowerShell } = require('./pty-sessions');
+const { CLI_VERSIONS, checkVersions } = require('./cli-versions');
 const { openStore, dataDir } = require('./store');
 const instance = require('./instance');
 const { hostAllowed, originAllowed, parseHosts } = require('./hosts');
@@ -13,6 +14,12 @@ const EXTRA_HOSTS = parseHosts(process.env.HEARTH_HOSTS);
 const { listContainers } = require('./containers');
 const { nativePath, claudeDirToPath } = require('./paths');
 const WIN = process.platform === 'win32';
+// The desktop app may have been started with an old PATH (tools installed since login): see win-path.js.
+// It is read again (at most every 10 s) before looking for shells and AI CLIs, so a tool installed
+// while Hearth runs is found without a restart.
+let pathAt = 0;
+const freshPath = () => { if (WIN && Date.now() - pathAt > 10000) { pathAt = Date.now(); require('./win-path').refreshWinPath(); } };
+freshPath();
 const DEFAULT_SHELL = WIN ? 'pwsh' : 'shell';
 const hasCmd = cmd => new Promise(r => execFile(WIN ? 'where' : 'which', [cmd], err => r(!err)));
 
@@ -272,12 +279,22 @@ const api = {
     return { ok: true, via: 'url', url };
   },
   async shells() {
+    freshPath();
     return listShells({ has: hasCmd });
   },
   // Other AI coding CLIs, only reported as installed or not (no tab support).
   // install: a command (PowerShell on Windows, sh elsewhere) the UI types into a new tab for the user to confirm with Enter.
   async aiclis() {
+    freshPath();
     const has = hasCmd;
+    // main: one of the five AI CLIs Hearth opens tabs for (the settings list them on their own).
+    const main = [
+      ['claude', 'Claude Code', 'https://code.claude.com', WIN ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash'],
+      ['agy', 'Antigravity (agy)', 'https://antigravity.google', ''],
+      ['copilot', 'GitHub Copilot CLI', 'https://github.com/github/copilot-cli', 'npm install -g @github/copilot'],
+      ['codex', 'OpenAI Codex CLI', 'https://github.com/openai/codex', 'npm install -g @openai/codex'],
+      ['opencode', 'OpenCode', 'https://opencode.ai', 'npm install -g @opencode/cli'],
+    ];
     const list = [
       ['gemini', 'Gemini CLI', 'https://github.com/google-gemini/gemini-cli', 'npm install -g @google/gemini-cli'],
       ['cursor-agent', 'Cursor CLI', 'https://cursor.com/cli', WIN ? "irm 'https://cursor.com/install?win32=true' | iex" : 'curl https://cursor.com/install -fsS | bash'],
@@ -290,7 +307,24 @@ const api = {
       ['kiro-cli', 'Kiro CLI', 'https://kiro.dev', WIN ? "irm 'https://cli.kiro.dev/install.ps1' | iex" : 'curl -fsSL https://cli.kiro.dev/install | bash'],
       ['cline', 'Cline CLI', 'https://cline.bot', 'npm install -g cline'],
     ];
-    return Promise.all(list.map(async ([cmd, name, url, install = '']) => ({ cmd, name, url, install, installed: await has(cmd) })));
+    const row = isMain => async ([cmd, name, url, install = '']) => ({ cmd, name, url, install, installed: await has(cmd), ...(isMain ? { main: true } : {}) });
+    return Promise.all([...main.map(row(true)), ...list.map(row(false))]);
+  },
+  // Installed and newest versions of the AI CLIs, with their update command. Cached for an hour
+  // (the newest versions come from the npm registry); refresh=1 checks again.
+  async cliversions(q) {
+    if (!q.refresh && cliVersionCache.at > Date.now() - 3600e3) return cliVersionCache.val;
+    freshPath();
+    const cmds = (await Promise.all(CLI_VERSIONS.map(async d => (await hasCmd(d.cmd)) ? d.cmd : ''))).filter(Boolean);
+    const run = cmd => new Promise((res, rej) => execFile(WIN ? `${cmd} --version` : cmd, WIN ? [] : ['--version'], { timeout: 15000, shell: WIN, windowsHide: true, env: { ...process.env, NO_COLOR: '1' } },
+      (err, out, errOut) => err && !out ? rej(err) : res(out || errOut)));
+    const latest = async pkg => {
+      const r = await fetch(`https://registry.npmjs.org/${pkg.replace('/', '%2F')}/latest`, { signal: AbortSignal.timeout(8000) });
+      return r.ok ? (await r.json()).version : '';
+    };
+    const val = { clis: await checkVersions(cmds, { run, latest }), checkedAt: Date.now() };
+    cliVersionCache = { at: Date.now(), val };
+    return val;
   },
   async tabinfo(q) {
     const dir = q.cwd && fs.existsSync(q.cwd) ? q.cwd : '';
@@ -631,7 +665,7 @@ const handler = async (req, res) => {
     const dir = cwd && fs.existsSync(cwd) ? cwd : os.homedir();
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
     const [bin, args] = !WIN ? [loginShell(), ['-lc', cmd]]
-      : shell === 'cmd' ? ['cmd.exe', ['/d', '/s', '/c', cmd]] : ['pwsh', ['-NoProfile', '-NonInteractive', '-Command', cmd]];
+      : shell === 'cmd' ? ['cmd.exe', ['/d', '/s', '/c', cmd]] : [winPowerShell(), ['-NoProfile', '-NonInteractive', '-Command', cmd]];
     const ch = spawn(bin, args, { cwd: dir, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', NO_COLOR: '1' } });
     ch.stdout.on('data', d => res.write(d));
     ch.stderr.on('data', d => res.write(d));
@@ -677,6 +711,7 @@ function readOpenCode(fn) {
 
 let podCache = { at: 0, val: { ok: false, byDir: {} } };
 let usageCache = { at: 0, val: { ok: false } };
+let cliVersionCache = { at: 0, val: null };
 let anaCache = { at: 0, val: { ok: false } };
 let sessCache = { at: 0, val: { ok: false, sessions: [] } };
 const ptySessions = createPtySessions({ spawn: pty.spawn });
