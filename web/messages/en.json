@@ -207,5 +207,6 @@
 	"restart_update": "Restart and update",
 	"download": "Download",
 	"release_notes": "What is new",
-	"portable_update_tip": "The portable version does not update itself: download the new one (or use the installer, which does)."
+	"portable_update_tip": "The portable version does not update itself: download the new one (or use the installer, which does).",
+	"system_section": "System"
 }

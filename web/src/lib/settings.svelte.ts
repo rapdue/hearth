@@ -14,6 +14,8 @@ export type Env = {
 	app?: boolean;
 	browser?: BrowserState;
 	version?: string;
+	/** Folder of the System section (installs and updates of AI CLIs). */
+	systemDir?: string;
 };
 
 // Shared everywhere, whatever server a window talks to.

@@ -100,6 +100,13 @@ async function latestRelease(force) {
 }
 function setAppUpdater(u) { appUpdater = u; }
 
+// Folder of the System section: tabs that install or update AI CLIs run there, not in a project.
+function systemDir() {
+  const d = path.join(dataDir(), 'system');
+  try { fs.mkdirSync(d, { recursive: true }); } catch {}
+  return d;
+}
+
 const api = {
   async appupdate(q) {
     const latest = await latestRelease(q.refresh === '1');
@@ -113,7 +120,7 @@ const api = {
     await latestRelease(true);
     return appUpdater.check();
   },
-  settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: DEFAULT_SHELL, server: SERVER_ID, version: VERSION, app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
+  settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: DEFAULT_SHELL, server: SERVER_ID, version: VERSION, systemDir: systemDir(), app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
   savesettings(p) { return getStore().saveSettings(p); },
   // Desktop app only (its server has a token): open or close browser access.
   async browseraccess(p) {

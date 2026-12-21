@@ -121,3 +121,17 @@ test('pages: each shows its own sections; All, search, move and delete', async (
 	await expect(chips).toHaveCount(2);
 	await expect(page.locator('.grp')).toHaveCount(2);
 });
+
+test('an AI CLI update runs in its own System section', async ({ page }) => {
+	// A pretend CLI with a newer version: its "update" only echoes, so nothing is installed.
+	await page.route('**/api/aiclis', (r) => r.fulfill({ json: [{ cmd: 'fakecli', name: 'Fake CLI', url: '', install: '', installed: true }] }));
+	await page.route('**/api/cliversions*', (r) =>
+		r.fulfill({ json: { clis: [{ cmd: 'fakecli', version: '1.0.0', latest: '2.0.0', update: 'echo hearth-update-ok', outdated: true }], checkedAt: 0 } }),
+	);
+	await page.goto('/settings');
+	await page.locator('[data-update=fakecli]').click();
+	const sys = page.locator('.grp', { hasText: 'System' });
+	await expect(sys).toHaveCount(1);
+	await expect(sys).toContainText('Update Fake CLI');
+	await expect(terminalText(page)).toContainText('hearth-update-ok', { timeout: 15000 });
+});

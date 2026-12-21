@@ -381,7 +381,7 @@ class ConsoleStore implements TabHost {
 	/** Opens a tab that types an install command (the user confirms it with Enter). */
 	installCli(c: AiCli) {
 		if (!c.install) return;
-		const tab = this.addTab(this.baseDir(), this.defShell, { title: t.install_tab({ name: c.name }), customTitle: true });
+		const tab = this.systemTab(t.install_tab({ name: c.name }));
 		tab.pendingInput = c.install;
 	}
 
@@ -395,6 +395,14 @@ class ConsoleStore implements TabHost {
 		}
 		if (fallbackUrl) window.open(fallbackUrl, '_blank', 'noopener');
 		else alert(t.no_active_session({ kind }));
+	}
+
+	/** A tab in the System section (its own folder, named System), for installs and updates. */
+	systemTab(title: string) {
+		const dir = settings.env.systemDir || this.baseDir();
+		const k = this.pk(dir);
+		if (settings.env.systemDir && !this.grpNames[k]) this.renameGroup(k, t.system_section());
+		return this.addTab(dir, this.defShell, { title, customTitle: true });
 	}
 
 	// ---- sections ----
@@ -568,7 +576,7 @@ class ConsoleStore implements TabHost {
 	}
 	/** Runs a CLI's update command in a new tab. */
 	updateCli(c: CliVersion, name: string) {
-		const tab = this.addTab(this.baseDir(), this.defShell, { title: t.update_tab({ name }), customTitle: true });
+		const tab = this.systemTab(t.update_tab({ name }));
 		tab.pendingInput = c.update + '\r';
 	}
 
