@@ -197,5 +197,6 @@
 	"update_tab": "Update {name}",
 	"updates_available": "Updates for {count} AI CLIs in the settings",
 	"update_to": "Update to {version}",
-	"installed_version": "Installed: {version}"
+	"installed_version": "Installed: {version}",
+	"page_add_short": "Page"
 }

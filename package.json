@@ -1,6 +1,6 @@
 {
   "name": "hearth",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Run many terminals and AI coding CLIs (Claude Code, Codex, Gemini, OpenCode) side by side, grouped by project, with a git view. Browser or desktop app.",
   "keywords": [
     "terminal",

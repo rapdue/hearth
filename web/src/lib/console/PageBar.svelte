@@ -23,19 +23,35 @@
 	function add() {
 		renaming = con.addPage(t.page_new_name({ n: String(con.pages.length + 1) }));
 	}
+	// The arrows only show when the pages do not fit.
+	let overflow = $state(false);
+	$effect(() => {
+		void con.pages.length;
+		if (!bar) return;
+		const check = () => (overflow = bar.scrollWidth > bar.clientWidth + 1);
+		check();
+		const ro = new ResizeObserver(check);
+		ro.observe(bar);
+		return () => ro.disconnect();
+	});
 	const arrow = 'flex size-6 flex-none items-center justify-center rounded text-[#8a8a8a] hover:bg-hover-2 hover:text-[#e0e0e0]';
 </script>
 
 <div class="flex flex-none items-center gap-0.5 px-2 pb-1" data-pagebar>
-	<button class={arrow} title={t.prev_page()} onclick={() => con.stepPage(-1)} data-page-prev><ChevronLeft class="size-4" /></button>
+	{#if overflow}<button class={arrow} title={t.prev_page()} onclick={() => con.stepPage(-1)} data-page-prev><ChevronLeft class="size-4" /></button>{/if}
 	<div class="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]" bind:this={bar}>
 		{@render chip(ALL, t.all())}
 		{#each con.pages as p (p.id)}
 			{@render chip(p.id, p.name)}
 		{/each}
+		<button
+			class="flex h-[26px] flex-none items-center gap-1 rounded-md border border-dashed border-[#3a3a3a] px-2 text-xs text-[#777] hover:border-[#555] hover:text-[#ddd]"
+			title={t.page_add()}
+			onclick={add}
+			data-page-add><Plus class="size-3" />{t.page_add_short()}</button
+		>
 	</div>
-	<button class={arrow} title={t.next_page()} onclick={() => con.stepPage(1)} data-page-next><ChevronRight class="size-4" /></button>
-	<button class={arrow} title={t.page_add()} onclick={add} data-page-add><Plus class="size-4" /></button>
+	{#if overflow}<button class={arrow} title={t.next_page()} onclick={() => con.stepPage(1)} data-page-next><ChevronRight class="size-4" /></button>{/if}
 </div>
 
 {#snippet chip(id: string, name: string)}

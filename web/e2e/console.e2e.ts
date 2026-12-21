@@ -54,9 +54,12 @@ test('settings are saved and the language switches', async ({ page }) => {
 	await page.reload();
 	await expect(page.locator('[data-page=settings]')).toContainText('Einstellungen');
 	// Esc in the page goes back to the tabs (the terminal keeps Esc for itself).
-	await page.locator('[data-lang-sel]').focus();
-	await page.keyboard.press('Escape');
-	await expect(page).toHaveURL(/\/$/);
+	// (retried: right after the reload the page may not handle keys yet)
+	await expect(async () => {
+		await page.locator('[data-lang-sel]').focus();
+		await page.keyboard.press('Escape');
+		await expect(page).toHaveURL(/\/$/, { timeout: 1000 });
+	}).toPass();
 });
 
 test('folders, history and file view open in the sidebar', async ({ page }) => {
@@ -90,7 +93,7 @@ test('pages: each shows its own sections; All, search, move and delete', async (
 	await page.locator('[data-q]').fill(dir);
 	await page.locator('[data-addsec]').click();
 	await expect(page.locator('.grp')).toHaveCount(1);
-	await page.locator('[data-page-prev]').click();
+	await page.locator('[data-q]').press('Control+PageUp');
 	await expect(page.locator('.grp')).toHaveCount(1);
 	await expect(page.locator('.grp [data-on-page]')).toHaveCount(0);
 
