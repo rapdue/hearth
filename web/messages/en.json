@@ -36,7 +36,6 @@
 	"new_in": "New in",
 	"resume_last_session": "Resume last session",
 	"last_session": "Last {name}",
-	"resume_last_in_folder": "Resume the last {name} session in this folder",
 	"session_running": "Session running…",
 	"show_git": "Show git (changes, graph, diff)",
 	"set_label": "Set label",
@@ -185,5 +184,12 @@
 	"tip_total_today": "{label}: total {total}, today {today}",
 	"tip_turns": "{label}: {count} turns, {tokens} output tokens",
 	"tip_turns_out": "{label}: {count} turns, {tokens} out",
-	"hour_tip": "{hour}:00 — {count} turns"
+	"hour_tip": "{hour}:00 — {count} turns",
+	"prev_page": "Previous page (Ctrl+PageUp)",
+	"next_page": "Next page (Ctrl+PageDown)",
+	"page_add": "New page",
+	"page_new_name": "Page {n}",
+	"page_delete": "Delete page (its sections move to the first page)",
+	"page_drop": "Drop the section here to move it to this page",
+	"on_page": "On page {name}"
 }

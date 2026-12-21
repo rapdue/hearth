@@ -1,0 +1,83 @@
+<script lang="ts">
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Plus from '@lucide/svelte/icons/plus';
+	import X from '@lucide/svelte/icons/x';
+	import { t } from '#lib/i18n.svelte.js';
+	import { con } from './store.svelte.js';
+	import InlineEdit from './InlineEdit.svelte';
+
+	// Pages of the sidebar (e.g. work, private): each shows its own sections. Click to open, double-
+	// click to rename, drop a section on a page to move it there. A dot shows a page with a running
+	// (yellow) or finished (blue) tab.
+	let renaming = $state('');
+	let over = $state('');
+	let bar: HTMLDivElement;
+
+	$effect(() => {
+		// Keep the open page in view.
+		const id = con.page;
+		bar?.querySelector(`[data-page-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	});
+
+	function add() {
+		renaming = con.addPage(t.page_new_name({ n: String(con.pages.length + 1) }));
+	}
+	const arrow = 'flex size-6 flex-none items-center justify-center rounded text-[#8a8a8a] hover:bg-hover-2 hover:text-[#e0e0e0]';
+</script>
+
+<div class="flex flex-none items-center gap-0.5 px-2 pb-1" data-pagebar>
+	<button class={arrow} title={t.prev_page()} onclick={() => con.stepPage(-1)} data-page-prev><ChevronLeft class="size-4" /></button>
+	<div class="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]" bind:this={bar}>
+		{#each con.pages as p (p.id)}
+			{@render chip(p.id, p.name)}
+		{/each}
+	</div>
+	<button class={arrow} title={t.next_page()} onclick={() => con.stepPage(1)} data-page-next><ChevronRight class="size-4" /></button>
+	<button class={arrow} title={t.page_add()} onclick={add} data-page-add><Plus class="size-4" /></button>
+</div>
+
+{#snippet chip(id: string, name: string)}
+	<div
+		class="group relative flex h-[26px] max-w-[140px] flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs select-none
+			{id === con.page ? 'border-link-border bg-[#1b2a35] text-[#eee]' : 'border-[#333] bg-field text-[#9a9a9a] hover:text-[#ddd]'}
+			{over === id ? '!border-link bg-[#21313e]' : ''}"
+		role="tab"
+		tabindex="-1"
+		aria-selected={id === con.page}
+		title={con.drag.key ? t.page_drop() : name}
+		onclick={() => (con.page = id)}
+		ondblclick={() => (renaming = id)}
+		onkeydown={() => {}}
+		ondragover={(e) => {
+			if (!con.drag.key) return;
+			e.preventDefault();
+			over = id;
+		}}
+		ondragleave={() => over === id && (over = '')}
+		ondrop={(e) => {
+			if (!con.drag.key) return;
+			e.preventDefault();
+			con.moveToPage(con.drag.key, id);
+			con.drag.key = con.drag.over = '';
+			over = '';
+		}}
+		data-page-id={id}
+		data-on={id === con.page || undefined}
+	>
+		{#if con.pageState(id).working}<span class="size-[7px] flex-none animate-pulse rounded-full bg-warn" data-page-dot="working"></span>{:else if con.pageState(id).done}<span class="size-[7px] flex-none rounded-full bg-link" data-page-dot="done"></span>{/if}
+		{#if renaming === id}
+			<InlineEdit value={name} onsave={(v) => con.renamePage(id, v)} ondone={() => (renaming = '')} />
+		{:else}
+			<span class="truncate">{name}</span>
+			{#if con.pages.length > 1}
+				<button
+					class="-mr-1 hidden size-4 flex-none items-center justify-center rounded text-[#888] group-hover:flex hover:bg-[#444] hover:text-white"
+					title={t.page_delete()}
+					onclick={(e) => (e.stopPropagation(), con.deletePage(id))}
+					data-page-del><X class="size-3" /></button
+				>
+			{/if}
+		{/if}
+	</div>
+{/snippet}

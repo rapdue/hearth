@@ -3,7 +3,7 @@ import { saveSettings, tempDir, terminalText, typeInTerminal } from './helpers';
 
 test.beforeEach(async ({ request }) => {
 	// Every test starts with no tabs and its own default folder.
-	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleLabels: null, consoleGrpNames: null, secSort: null, lang: null, homeDir: tempDir('home') });
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleLabels: null, consoleGrpNames: null, secSort: null, lang: null, consolePages: null, consoleSecPage: null, homeDir: tempDir('home') });
 });
 
 test('a terminal runs commands and survives a reload', async ({ page }) => {
@@ -64,4 +64,47 @@ test('folders, history and file view open in the sidebar', async ({ page }) => {
 	await page.locator('[data-back]').click();
 	await page.locator('[data-files]').first().click();
 	await expect(page.locator('[data-filesview]')).toBeVisible();
+});
+
+test('pages: each shows its own sections; search, move and delete', async ({ page }) => {
+	const dir = tempDir('priv');
+	await page.goto('/');
+	await expect(page.locator('.grp')).toHaveCount(1);
+	const chips = page.locator('[data-page-id]');
+	await expect(chips).toHaveCount(1);
+
+	// A new page starts empty and is renamed right away.
+	await page.locator('[data-page-add]').click();
+	await page.keyboard.insertText('Private');
+	await page.keyboard.press('Enter');
+	await expect(chips).toHaveCount(2);
+	await expect(page.locator('[data-page-id][data-on]')).toHaveText('Private');
+	await expect(page.locator('.grp')).toHaveCount(0);
+
+	// A section added here belongs to this page.
+	await page.locator('[data-q]').fill(dir);
+	await page.locator('[data-addsec]').click();
+	await expect(page.locator('.grp')).toHaveCount(1);
+	await page.locator('[data-page-prev]').click();
+	await expect(page.locator('.grp')).toHaveCount(1);
+	await expect(page.locator('.grp [data-on-page]')).toHaveCount(0);
+
+	// The search finds sections on every page and names the other page.
+	await page.locator('[data-q]').fill('hearth-e2e-priv');
+	await expect(page.locator('.grp [data-on-page]')).toHaveText('Private');
+	await page.locator('[data-q]').fill('');
+
+	// Drag the first page's section onto "Private".
+	await page.locator('.grp .gh').first().dragTo(chips.nth(1));
+	await expect(page.locator('.grp')).toHaveCount(0);
+	await page.keyboard.press('Control+PageDown');
+	await expect(page.locator('.grp')).toHaveCount(2);
+
+	// Pages are shared: still there after a reload. Deleting one moves its sections to the first.
+	await page.reload();
+	await expect(chips).toHaveCount(2);
+	await chips.nth(1).hover();
+	await chips.nth(1).locator('[data-page-del]').click();
+	await expect(chips).toHaveCount(1);
+	await expect(page.locator('.grp')).toHaveCount(2);
 });

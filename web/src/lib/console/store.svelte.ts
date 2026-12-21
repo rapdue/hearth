@@ -14,9 +14,11 @@ export type Shell = { id: string; name: string; icon: string };
 export type AiCli = { cmd: string; name: string; url: string; install: string; installed: boolean };
 export type GInfo = { branch: string; ins: number; del: number; name: string };
 export type Pod = { running: number; total: number; services: string[]; engines?: string[] };
-export type LastClosed = { kind: string; title: string; resume: string };
+/** A sidebar page (workspace) with its own sections, e.g. work and private. */
+export type Page = { id: string; name: string };
 export type SortMode = 'fixed' | 'alpha' | 'done';
-export type Group = { key: string; cwd: string; name: string; list: Tab[] };
+/** A section in the sidebar. `page`: its page's name when it is shown from another page (search). */
+export type Group = { key: string; cwd: string; name: string; list: Tab[]; page?: string };
 
 const uid = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const zeroSec = () => Object.fromEntries([...AGENT_IDS, 'shell'].map((k) => [k, 0])) as Record<string, number>;
@@ -68,8 +70,88 @@ class ConsoleStore implements TabHost {
 	get labels(): StoredLabels {
 		return settings.json('consoleLabels', {});
 	}
-	get lastClosed(): Record<string, LastClosed> {
-		return settings.json('consoleLastClosed', {});
+	// ---- pages ----
+	// The pages and which page a section is on are shared (database); the open page is per window.
+	get pages(): Page[] {
+		const p = settings.json<Page[]>('consolePages', []);
+		return p.length ? p : [{ id: 'main', name: 'Main' }];
+	}
+	set pages(v: Page[]) {
+		settings.setJson('consolePages', v);
+	}
+	get secPage(): Record<string, string> {
+		return settings.json('consoleSecPage', {});
+	}
+	#page = $state(localStorage.consolePage || '');
+	/** The page shown in this window. */
+	get page(): string {
+		const p = this.pages;
+		return p.some((x) => x.id === this.#page) ? this.#page : p[0].id;
+	}
+	set page(id: string) {
+		this.#page = id;
+		localStorage.consolePage = id;
+	}
+	/** Page of a section (key): sections without one are on the first page. */
+	pageOf(key: string) {
+		const id = this.secPage[key], p = this.pages;
+		return p.some((x) => x.id === id) ? id : p[0].id;
+	}
+	#assign(key: string, page: string) {
+		if (this.secPage[key] === page) return;
+		settings.setJson('consoleSecPage', { ...this.secPage, [key]: page });
+	}
+	/** A new section goes on the open page. */
+	#placeNew(key: string) {
+		if (!this.secPage[key]) this.#assign(key, this.page);
+	}
+	addPage(name: string) {
+		const id = 'p' + Date.now().toString(36);
+		this.pages = [...this.pages, { id, name }];
+		this.page = id;
+		return id;
+	}
+	renamePage(id: string, name: string) {
+		if (!name) return;
+		this.pages = this.pages.map((p) => (p.id === id ? { ...p, name } : p));
+	}
+	/** Deletes a page; its sections move to the first remaining page. The last page stays. */
+	deletePage(id: string) {
+		const rest = this.pages.filter((p) => p.id !== id);
+		if (!rest.length) return;
+		const map = { ...this.secPage };
+		for (const k of Object.keys(map)) if (map[k] === id) map[k] = rest[0].id;
+		const first = this.pages[0].id;
+		// Sections without an entry were on the first page: keep them where they are shown.
+		if (first !== id) for (const s of this.secs) map[this.pk(s)] ??= first;
+		this.pages = rest;
+		settings.setJson('consoleSecPage', map);
+		if (this.page === id || !rest.some((p) => p.id === this.page)) this.page = rest[0].id;
+	}
+	movePage(id: string, dir: -1 | 1) {
+		const p = [...this.pages], i = p.findIndex((x) => x.id === id), j = i + dir;
+		if (i < 0 || j < 0 || j >= p.length) return;
+		[p[i], p[j]] = [p[j], p[i]];
+		this.pages = p;
+	}
+	/** Shows the page left (-1) or right (+1) of the open one. */
+	stepPage(dir: -1 | 1) {
+		const p = this.pages, i = p.findIndex((x) => x.id === this.page);
+		this.page = p[(i + dir + p.length) % p.length].id;
+	}
+	/** Moves a section (key) to another page. */
+	moveToPage(key: string, page: string) {
+		this.#assign(key, page);
+	}
+	/** Running and finished tabs per page, for the dots on the page bar. */
+	pageState(id: string) {
+		let working = false, done = false;
+		for (const t of this.tabs) {
+			if (this.pageOf(this.pk(t.cwd)) !== id) continue;
+			if (t.working) working = true;
+			else if (t.unread) done = true;
+		}
+		return { working, done };
 	}
 	get sortMode(): SortMode {
 		const v = settings.get('secSort');
@@ -207,6 +289,7 @@ class ConsoleStore implements TabHost {
 		const tab = new Tab(this, this.#wrap, meta, !!o.restore);
 		const k = this.pk(dir);
 		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, dir];
+		this.#placeNew(k);
 		this.tabs.push(tab);
 		if (!o.restore && !o.defer) {
 			this.selectTab(tab.id);
@@ -226,6 +309,8 @@ class ConsoleStore implements TabHost {
 		for (const t of this.tabs) t.el.classList.toggle('act', t.id === id);
 		const t = this.cur;
 		if (!t) return;
+		// A tab on another page (notification, history): show its page.
+		if (!keepView) this.page = this.pageOf(this.pk(t.cwd));
 		t.unread = false;
 		this.saveMeta();
 		requestAnimationFrame(() => {
@@ -240,7 +325,6 @@ class ConsoleStore implements TabHost {
 		const idx = this.tabs.findIndex((t) => t.id === id);
 		if (idx < 0) return;
 		const [t] = this.tabs.splice(idx, 1);
-		if (isAgent(t.kind)) settings.setJson('consoleLastClosed', { ...this.lastClosed, [this.pk(t.cwd)]: { kind: t.kind, title: t.title, resume: t.resume || '__last__' } });
 		t.dispose();
 		post('killpty', { id }).catch(() => {});
 		if (this.act === id) {
@@ -274,15 +358,6 @@ class ConsoleStore implements TabHost {
 		this.saveMeta();
 	}
 
-	/** Resumes the last AI session closed in a section. */
-	reopen(key: string) {
-		const lc = this.lastClosed[key];
-		if (!lc) return;
-		const dir = this.secs.find((s) => this.pk(s) === key) || key;
-		this.uncollapse(key);
-		this.addTab(dir, lc.kind, { title: lc.title, customTitle: true, kind: lc.kind, resume: lc.resume || '__last__' });
-	}
-
 	/** Opens a tab that types an install command (the user confirms it with Enter). */
 	installCli(c: AiCli) {
 		if (!c.install) return;
@@ -308,12 +383,18 @@ class ConsoleStore implements TabHost {
 		if (!dir) return;
 		const k = this.pk(dir);
 		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, dir];
+		this.#placeNew(k);
 		this.fetchInfo(dir);
 	}
 
 	closeGroup(key: string) {
 		for (const t of this.tabs.filter((t) => this.pk(t.cwd) === key)) this.closeTab(t.id);
 		this.secs = this.secs.filter((s) => this.pk(s) !== key);
+		const map = { ...this.secPage };
+		if (key in map) {
+			delete map[key];
+			settings.setJson('consoleSecPage', map);
+		}
 	}
 
 	renameGroup(key: string, v: string) {
@@ -363,9 +444,11 @@ class ConsoleStore implements TabHost {
 		this.secs = secs;
 	}
 
-	/** The sidebar's sections with their tabs, filtered by the search text and sorted. */
+	/** The sidebar's sections with their tabs: those of the open page, or with a search text those
+	 *  of every page that match it; sorted. */
 	groups(q: string): Group[] {
 		q = q.trim().toLowerCase();
+		const page = this.page, pageName = Object.fromEntries(this.pages.map((p) => [p.id, p.name]));
 		const groups = new Map<string, Group>();
 		const names = this.grpNames;
 		for (const dir of this.secs) {
@@ -379,7 +462,12 @@ class ConsoleStore implements TabHost {
 			if (!groups.has(key)) groups.set(key, { key, cwd: tab.cwd, name: gi?.name || baseName(tab.cwd), list: [] });
 			groups.get(key)!.list.push(tab);
 		}
-		const list = [...groups.values()];
+		const list = [...groups.values()].filter((g) => {
+			const p = this.pageOf(g.key);
+			if (p === page) return true;
+			g.page = pageName[p];
+			return !!q;
+		});
 		// fixed = order they were opened (drag to move), alpha = by name, done = sections with a
 		// finished tab first, most recent first, the rest as fixed.
 		if (this.sortMode === 'alpha') {

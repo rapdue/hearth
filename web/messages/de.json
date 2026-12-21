@@ -36,7 +36,6 @@
 	"new_in": "Neu in",
 	"resume_last_session": "Letzte Session fortsetzen",
 	"last_session": "Letzte {name}",
-	"resume_last_in_folder": "Letzte {name}-Session in diesem Ordner fortsetzen",
 	"session_running": "Session läuft…",
 	"show_git": "Git anzeigen (Changes, Graph, Diff)",
 	"set_label": "Label setzen",
@@ -185,5 +184,12 @@
 	"tip_total_today": "{label}: Gesamt {total}, Heute {today}",
 	"tip_turns": "{label}: {count} Turns, {tokens} Output-Tokens",
 	"tip_turns_out": "{label}: {count} Turns, {tokens} out",
-	"hour_tip": "{hour}:00 — {count} Turns"
+	"hour_tip": "{hour}:00 — {count} Turns",
+	"prev_page": "Vorherige Seite (Strg+Bild↑)",
+	"next_page": "Nächste Seite (Strg+Bild↓)",
+	"page_add": "Neue Seite",
+	"page_new_name": "Seite {n}",
+	"page_delete": "Seite löschen (ihre Sections kommen auf die erste Seite)",
+	"page_drop": "Section hier ablegen, um sie auf diese Seite zu verschieben",
+	"on_page": "Auf Seite {name}"
 }

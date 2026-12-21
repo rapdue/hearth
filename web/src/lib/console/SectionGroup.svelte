@@ -17,7 +17,6 @@
 	const work = $derived(g.list.some((x) => x.working));
 	const gi = $derived(con.ginfo[g.key]);
 	const pod = $derived(con.podman[g.key.replace(/[\\/]+$/, '')]);
-	const lc = $derived(con.lastClosed[g.key]);
 	const renaming = $derived(con.renaming?.kind === 'grp' && con.renaming.id === g.key);
 	const gitOn = $derived(!!con.gitRepo && con.pk(con.gitRepo) === g.key);
 	const ga = 'cursor-pointer rounded-[3px] px-1 text-sm opacity-65 hover:bg-[#353535] hover:opacity-100';
@@ -81,11 +80,9 @@
 				>{L.t}</button
 			>
 		{/if}
+		{#if g.page}<span class="max-w-[80px] flex-none truncate rounded-[9px] border border-[#3c3c3c] px-1.5 py-px text-[10px] text-[#aaa]" title={t.on_page({ name: g.page })} data-on-page>{g.page}</span>{/if}
 		{#if work}<span class="spin" title={t.session_running()}></span>{/if}
 		<span class="flex-1"></span>
-		{#if lc}
-			<button class={ga} title={t.resume_last_in_folder({ name: con.shellNames[lc.kind] || lc.kind })} onclick={(e) => (e.stopPropagation(), con.reopen(g.key))} data-reopen>↺</button>
-		{/if}
 		<button class={ga} title={t.set_label()} onclick={(e) => (e.stopPropagation(), menu.toggle({ type: 'label', key: g.key, anchor: e.currentTarget }))} data-lab-edit><Tag class="size-[13px]" /></button>
 		<button class={ga} title={t.rename_section()} onclick={(e) => (e.stopPropagation(), (con.renaming = { kind: 'grp', id: g.key }))} data-ren-grp>✎</button>
 		<button class={ga} title={t.new_tab_here()} onclick={(e) => (e.stopPropagation(), menu.toggle({ type: 'new', cwd: g.cwd, anchor: e.currentTarget }))} data-add>+</button>

@@ -25,6 +25,7 @@
 	import FoldersPage from './FoldersPage.svelte';
 	import SettingsPage from './SettingsPage.svelte';
 	import FilesView from './FilesView.svelte';
+	import PageBar from './PageBar.svelte';
 
 	// The console: sidebar (sections and tabs, or a page: folders, history, settings) and the main
 	// area (terminal, git view or file view). The sidebar page is the path, the git view ?git=<repo>.
@@ -137,7 +138,13 @@
 		}
 	}
 	function onKey(e: KeyboardEvent) {
-		if (e.key === 'Escape' && logoOpen) logoOpen = false;
+		if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
+			// Ctrl+PageUp / PageDown: previous / next sidebar page (also from inside a terminal).
+			e.preventDefault();
+			e.stopPropagation();
+			con.stepPage(e.key === 'PageUp' ? -1 : 1);
+			if (sidePage) go('', con.gitRepo);
+		} else if (e.key === 'Escape' && logoOpen) logoOpen = false;
 		else if (e.key === 'Escape' && sidePage && !(e.target as HTMLElement).closest?.('.xterm,[data-gitview]')) {
 			e.preventDefault();
 			go('', con.gitRepo);
@@ -154,7 +161,7 @@
 	const hbtn = 'h-[26px] rounded-[5px] border border-[#3c3c3c] bg-[#2a2a2a] px-2.5 text-xs text-[#ddd] hover:bg-[#333]';
 </script>
 
-<svelte:window onfocus={onFocus} onkeydown={onKey} />
+<svelte:window onfocus={onFocus} onkeydowncapture={onKey} />
 <svelte:document onpastecapture={onPaste} />
 <svelte:head><title>Hearth</title></svelte:head>
 
@@ -199,6 +206,7 @@
 				</button>
 				<button class="h-[30px] w-[30px] flex-none rounded-md bg-blue text-lg leading-none text-white hover:bg-blue-hover" title={t.new_console_tip()} onclick={(e) => menu.toggle({ type: 'new', cwd: topDir(), anchor: e.currentTarget })} data-newb>+</button>
 			</div>
+			<PageBar />
 			<Sections {groups} bind:query />
 		{/if}
 		<UsageBox />
