@@ -84,7 +84,35 @@ function send(res, code, body, type = 'application/json') {
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
+// Hearth's own updates. The newest release comes from GitHub (cached for an hour) in every mode;
+// the installed desktop app also registers its updater (electron/main.js), which downloads the new
+// version and installs it on restart. mode: auto (installed app), portable, dev (npm run app), server.
+const RELEASES = 'https://github.com/rapdue/hearth/releases';
+let appUpdater = null;
+let releaseCache = { at: 0, val: '' };
+async function latestRelease(force) {
+  if (!force && releaseCache.at > Date.now() - 3600e3) return releaseCache.val;
+  try {
+    const r = await fetch('https://api.github.com/repos/rapdue/hearth/releases/latest', { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
+    if (r.ok) releaseCache = { at: Date.now(), val: String((await r.json()).tag_name || '').replace(/^v/, '') };
+  } catch {}
+  return releaseCache.val;
+}
+function setAppUpdater(u) { appUpdater = u; }
+
 const api = {
+  async appupdate(q) {
+    const latest = await latestRelease(q.refresh === '1');
+    const app = appUpdater ? appUpdater.state() : { mode: 'server', status: '' };
+    return { version: VERSION, latest, url: RELEASES + (latest ? '/tag/v' + latest : ''), ...app };
+  },
+  // Desktop app: check now, or restart and install the downloaded version.
+  async appupdateact(p) {
+    if (!appUpdater) return { error: 'Only in the installed desktop app' };
+    if (p.action === 'install') return appUpdater.install();
+    await latestRelease(true);
+    return appUpdater.check();
+  },
   settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: DEFAULT_SHELL, server: SERVER_ID, version: VERSION, app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
   savesettings(p) { return getStore().saveSettings(p); },
   // Desktop app only (its server has a token): open or close browser access.
@@ -678,7 +706,7 @@ const handler = async (req, res) => {
     const name = url.pathname.slice(5);
     const fn = api[name];
     if (!fn) return send(res, 404, { error: 'not found' });
-    const mutating = name === 'stage' || name === 'unstage' || name === 'commit' || name === 'gitop' || name === 'cd' || name === 'killpty' || name === 'pasteimg' || name === 'savesettings' || name === 'addtime' || name === 'reveal' || name === 'openeditor' || name === 'browseraccess';
+    const mutating = name === 'stage' || name === 'unstage' || name === 'commit' || name === 'gitop' || name === 'cd' || name === 'killpty' || name === 'pasteimg' || name === 'savesettings' || name === 'addtime' || name === 'reveal' || name === 'openeditor' || name === 'browseraccess' || name === 'appupdateact';
     if (mutating && (req.method !== 'POST' || req.headers['x-gv'] !== '1')) return send(res, 403, { error: 'forbidden' });
     try {
       let params = Object.fromEntries(url.searchParams);
@@ -831,4 +859,4 @@ if (require.main === module) start().then(p => console.log(`Hearth: http://${HOS
     : 'Start with another id: HEARTH_ID=<name> (start.ps1 -Id <name>).');
   process.exit(3);
 });
-module.exports = { start, setBrowserAccess, browserState, onBrowserAccess, dataDir: () => dataDir() };
+module.exports = { start, setBrowserAccess, browserState, onBrowserAccess, setAppUpdater, dataDir: () => dataDir() };

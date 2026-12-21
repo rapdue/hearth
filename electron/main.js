@@ -189,22 +189,39 @@ function createTray() {
 
 // Updates come from the GitHub releases (electron-updater, latest.yml). A new version downloads
 // in the background and installs when Hearth quits, so running consoles are not cut off; the tray
-// menu offers to restart now. Only the installed app updates: not `npm run app`, not the portable exe.
+// menu and the settings offer to restart now. Only the installed app updates: not `npm run app`,
+// not the portable exe (the settings link to the release page there).
 let UPDATE = null; // {version, updater} once downloaded
+const upd = { status: '', percent: 0, error: '' }; // checking, downloading, ready, latest, error
 function setupUpdates() {
-  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR || process.env.HEARTH_NO_UPDATE === '1') return;
-  let updater;
-  try { updater = require('electron-updater').autoUpdater; } catch { return; }
+  const mode = !app.isPackaged ? 'dev' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : 'auto';
+  let updater = null;
+  if (mode === 'auto' && process.env.HEARTH_NO_UPDATE !== '1') try { updater = require('electron-updater').autoUpdater; } catch {}
+  const check = () => (updater ? updater.checkForUpdates().catch(() => {}) : Promise.resolve());
+  hearth?.setAppUpdater?.({
+    state: () => ({ mode: updater ? 'auto' : mode === 'auto' ? 'portable' : mode, ...upd, ready: UPDATE?.version || '' }),
+    check: async () => { await check(); return { ok: true }; },
+    install: () => {
+      if (!UPDATE) return { error: 'No update downloaded' };
+      setTimeout(() => { quitting = true; UPDATE.updater.quitAndInstall(); }, 300);
+      return { ok: true };
+    },
+  });
+  if (!updater) return;
   updater.autoDownload = true;
   updater.autoInstallOnAppQuit = true;
   updater.logger = null;
-  updater.on('error', () => {});
+  updater.on('checking-for-update', () => { if (!UPDATE) Object.assign(upd, { status: 'checking', error: '' }); });
+  updater.on('update-not-available', () => Object.assign(upd, { status: 'latest' }));
+  updater.on('update-available', () => Object.assign(upd, { status: 'downloading', percent: 0 }));
+  updater.on('download-progress', p => Object.assign(upd, { status: 'downloading', percent: Math.round(p.percent || 0) }));
+  updater.on('error', e => { if (!UPDATE) Object.assign(upd, { status: 'error', error: String(e && e.message || e).split('\n')[0] }); });
   updater.on('update-downloaded', info => {
     UPDATE = { version: info.version, updater };
+    Object.assign(upd, { status: 'ready', percent: 100 });
     updateTray();
     if (Notification.isSupported()) new Notification({ title: 'Hearth', body: t(`Version ${info.version} is ready. It installs when you quit Hearth.`, `Version ${info.version} ist bereit. Sie wird beim Beenden von Hearth installiert.`) }).show();
   });
-  const check = () => updater.checkForUpdates().catch(() => {});
   setTimeout(check, 10000);
   setInterval(check, 6 * 3600 * 1000);
 }

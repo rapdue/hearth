@@ -14,6 +14,14 @@ export type Shell = { id: string; name: string; icon: string };
 /** An AI CLI and how to install it; main: one of the five Hearth opens tabs for. */
 export type AiCli = { cmd: string; name: string; url: string; install: string; installed: boolean; main?: boolean };
 /** Installed and newest version of an AI CLI, and the command that updates it. */
+/** Hearth's own update: newest release; mode auto (installed app: downloads and installs), portable, dev, server. */
+export type AppUpdate = { version: string; latest: string; url: string; mode: string; status: string; percent?: number; error?: string; ready?: string };
+/** -1, 0 or 1 for two versions such as 1.2.3. */
+export function cmpVersion(a: string, b: string) {
+	const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+	for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0) ? -1 : 1;
+	return 0;
+}
 export type CliVersion = { cmd: string; version: string; latest: string; update: string; outdated: boolean };
 export type GInfo = { branch: string; ins: number; del: number; name: string };
 /** Containers of a section's compose project; urls: web addresses of the running ones. */
@@ -39,6 +47,7 @@ class ConsoleStore implements TabHost {
 	aiclis = $state<AiCli[] | null>(null);
 	cliVersions = $state<CliVersion[] | null>(null);
 	cliChecking = $state(false);
+	appUpdate = $state<AppUpdate | null>(null);
 	aiTime = $state<{ day: string; sec: Record<string, number> }>({ day: '', sec: zeroSec() });
 	/** Repo shown in the git view ('' = none); follows the URL (?git=). */
 	gitRepo = $state('');
@@ -224,6 +233,8 @@ class ConsoleStore implements TabHost {
 		this.fetchPodman();
 		this.fetchAllInfo();
 		this.loadCliVersions();
+		this.loadAppUpdate();
+		setInterval(() => this.loadAppUpdate(), 30 * 60e3);
 		this.#intervals.push(
 			setInterval(() => this.flushAiTime(false), 10000),
 			setInterval(() => this.#tick(), 1000),
@@ -527,6 +538,30 @@ class ConsoleStore implements TabHost {
 		} finally {
 			this.cliChecking = false;
 		}
+	}
+	async loadAppUpdate(refresh = false) {
+		try {
+			this.appUpdate = await get<AppUpdate>('appupdate', refresh ? { refresh: '1' } : {});
+		} catch {
+			/* keep */
+		}
+	}
+	/** A newer Hearth is out (or downloaded and ready). */
+	get appOutdated() {
+		const u = this.appUpdate;
+		return !!u && (!!u.ready || (!!u.latest && cmpVersion(u.version, u.latest) < 0));
+	}
+	/** Installed app: check now and follow the download for a while. */
+	async checkAppUpdate() {
+		await post('appupdateact', { action: 'check' });
+		await this.loadAppUpdate(true);
+		for (let i = 0; i < 120 && ['checking', 'downloading'].includes(this.appUpdate?.status || ''); i++) {
+			await new Promise((r) => setTimeout(r, 1000));
+			await this.loadAppUpdate();
+		}
+	}
+	installAppUpdate() {
+		return post('appupdateact', { action: 'install' });
 	}
 	get outdatedClis() {
 		return (this.cliVersions || []).filter((c) => c.outdated).length;

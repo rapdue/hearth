@@ -16,10 +16,12 @@
 	onMount(() => {
 		con.loadAiClis();
 		con.loadCliVersions();
+		con.loadAppUpdate();
 	});
 
 	const notif = $derived(settings.get('consoleNotify') === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted');
 	const B = $derived(settings.env.app ? settings.env.browser : null);
+	const u = $derived(con.appUpdate);
 	const moreOpen = $derived(settings.get('moreAi') === '1');
 	const others = $derived((con.aiclis || []).filter((c) => !c.main));
 	const notInstalled = $derived(others.filter((c) => !c.installed));
@@ -61,6 +63,23 @@
 			} else if (e.key === 'Enter' && (e.target as HTMLElement).matches('input')) (e.target as HTMLElement).blur();
 		}}
 	>
+		{#if u}
+			<div class={head}>Hearth</div>
+			<div class={row} data-app-update={u.mode}>
+				<span class={lab}
+					>{t.version()} {u.version}<span class="text-[11px] {con.appOutdated ? 'text-warn' : 'text-dim'}"
+						>{#if u.ready}{t.hearth_ready({ version: u.ready })}{:else if u.status === 'downloading'}{t.hearth_downloading({ version: u.latest, percent: String(u.percent || 0) })}{:else if u.status === 'checking'}{t.checking()}{:else if u.status === 'error'}{u.error}{:else if con.appOutdated}{t.hearth_update_available({ version: u.latest })}{:else if u.latest}{t.up_to_date()}{/if}</span
+					></span
+				>
+				{#if u.ready}
+					<button class="h-[26px] rounded-md border border-blue bg-blue px-2.5 text-xs whitespace-nowrap text-white hover:bg-blue-hover" onclick={() => con.installAppUpdate()} data-app-install>{t.restart_update()}</button>
+				{:else if u.mode === 'auto'}
+					<button class={btn} disabled={['checking', 'downloading'].includes(u.status)} onclick={() => con.checkAppUpdate()} data-app-check>{t.check_updates()}</button>
+				{:else if con.appOutdated}
+					<a class="{btn} inline-flex items-center whitespace-nowrap" href={u.url} target="_blank" rel="noopener" title={u.mode === 'portable' ? t.portable_update_tip() : ''} data-app-download>{u.mode === 'portable' ? t.download() : t.release_notes()}</a>
+				{/if}
+			</div>
+		{/if}
 		<div class={head}>{t.general()}</div>
 		<div class={row}>
 			<span class={lab}>{t.language()}</span>

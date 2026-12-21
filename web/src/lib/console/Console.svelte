@@ -178,7 +178,7 @@
 				{#if con.notifyOn}<Bell class="size-4" />{:else}<BellOff class="size-4" />{/if}
 			</button>
 			<button class="{tib} {sidePage === 'settings' ? tibOn : ''}" title={t.settings()} onclick={() => toggle('settings')} data-nav="settings"
-				><span class="relative"><Cog class="size-4" />{#if con.outdatedClis}<span class="absolute -top-0.5 -right-0.5 size-[7px] rounded-full bg-warn" title={t.updates_available({ count: String(con.outdatedClis) })} data-updates-dot></span>{/if}</span></button
+				><span class="relative"><Cog class="size-4" />{#if con.appOutdated || con.outdatedClis}<span class="absolute -top-0.5 -right-0.5 size-[7px] rounded-full bg-warn" title={con.appOutdated ? t.hearth_update_available({ version: con.appUpdate?.ready || con.appUpdate?.latest || '' }) : t.updates_available({ count: String(con.outdatedClis) })} data-updates-dot></span>{/if}</span></button
 			>
 		</div>
 

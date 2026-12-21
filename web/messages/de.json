@@ -198,5 +198,14 @@
 	"updates_available": "Updates für {count} AI CLIs in den Einstellungen",
 	"update_to": "Update auf {version}",
 	"installed_version": "Installiert: {version}",
-	"page_add_short": "Seite"
+	"page_add_short": "Seite",
+	"version": "Version",
+	"hearth_update_available": "Hearth {version} ist verfügbar",
+	"hearth_ready": "{version} ist heruntergeladen und wird beim Neustart installiert",
+	"hearth_downloading": "Lade {version} herunter … {percent} %",
+	"checking": "Suche …",
+	"restart_update": "Neu starten und aktualisieren",
+	"download": "Herunterladen",
+	"release_notes": "Was ist neu",
+	"portable_update_tip": "Die portable Version aktualisiert sich nicht selbst: lade die neue herunter (oder nimm den Installer, der das kann)."
 }
