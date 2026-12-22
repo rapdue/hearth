@@ -165,7 +165,7 @@ class ConsoleStore implements TabHost {
 	pageState(id: string) {
 		let working = false, done = false;
 		for (const t of this.tabs) {
-			if (id !== ALL && this.pageOf(this.pk(t.cwd)) !== id) continue;
+			if (id !== ALL && this.pageOf(this.pk(t.dir)) !== id) continue;
 			if (t.working) working = true;
 			else if (t.unread) done = true;
 		}
@@ -190,7 +190,7 @@ class ConsoleStore implements TabHost {
 		return { pwsh: 'pwsh', powershell: 'PowerShell', cmd: 'cmd', bash: win ? 'Git Bash' : 'bash', wsl: 'WSL', shell: 'Shell', zsh: 'zsh', fish: 'fish', ...Object.fromEntries(AGENT_IDS.map((k) => [k, AGENTS[k].short])) };
 	}
 	colorOf = (key: string) => colorOf(this.labels, key);
-	baseDir = () => this.cur?.cwd || settings.homeDir();
+	baseDir = () => this.cur?.dir || settings.homeDir();
 
 	// ---- lifecycle ----
 
@@ -210,7 +210,7 @@ class ConsoleStore implements TabHost {
 		if (cwdParam) {
 			const k = this.pk(cwdParam);
 			this.uncollapse(k);
-			const ex = this.tabs.find((t) => this.pk(t.cwd) === k);
+			const ex = this.tabs.find((t) => this.pk(t.dir) === k);
 			if (ex) this.selectTab(ex.id, true);
 			else this.addSection(cwdParam);
 		} else if (raw === null) this.selectTab(this.addTab(settings.homeDir(), this.defShell, { defer: true }).id, true);
@@ -305,10 +305,31 @@ class ConsoleStore implements TabHost {
 		this.tryPasteClipboard(tab);
 	}
 
+	/**
+	 * Moves a tab to the section of the folder its AI CLI works in now. A new section comes after the
+	 * old one, on the same page. The tab's start folder stays: a restart or resume happens there.
+	 */
+	follow(tab: Tab, dir: string, create: boolean) {
+		const from = this.pk(tab.dir), k = this.pk(dir);
+		if (settings.get('autoMove') !== '1' || k === from) return;
+		if (!this.secs.some((s) => this.pk(s) === k)) {
+			if (!create) return;
+			const secs = [...this.secs], i = secs.findIndex((s) => this.pk(s) === from);
+			secs.splice(i < 0 ? secs.length : i + 1, 0, dir);
+			this.secs = secs;
+			this.#assign(k, this.pageOf(from));
+		}
+		tab.moved = k === this.pk(tab.cwd) ? '' : dir;
+		this.uncollapse(k);
+		if (tab.id === this.act && this.page !== ALL) this.page = this.pageOf(k);
+		this.saveMeta();
+		this.fetchInfo(dir);
+	}
+
 	// ---- tabs ----
 	nextTabName(dir: string, shell: string) {
 		const base = this.shellNames[shell] || shell, k = this.pk(dir);
-		const used = new Set(this.tabs.filter((t) => this.pk(t.cwd) === k).map((t) => t.title));
+		const used = new Set(this.tabs.filter((t) => this.pk(t.dir) === k).map((t) => t.title));
 		let n = 1;
 		while (used.has(`${base} ${n}`)) n++;
 		return `${base} ${n}`;
@@ -317,10 +338,10 @@ class ConsoleStore implements TabHost {
 	addTab(cwd: string, shell = this.defShell, o: Partial<TabMeta> & { restore?: boolean; defer?: boolean; select?: boolean } = {}) {
 		if (!this.#wrap) throw new Error('console not started');
 		const dir = (cwd || this.baseDir()).trim();
-		const meta: TabMeta = { id: o.id || uid(), cwd: dir, shell, title: o.title || this.nextTabName(dir, shell), customTitle: o.customTitle, kind: o.kind, unread: o.unread, doneAt: o.doneAt, resume: o.resume };
+		const meta: TabMeta = { id: o.id || uid(), cwd: dir, shell, title: o.title || this.nextTabName(dir, shell), customTitle: o.customTitle, kind: o.kind, unread: o.unread, doneAt: o.doneAt, resume: o.resume, moved: o.moved };
 		const tab = new Tab(this, this.#wrap, meta, !!o.restore);
-		const k = this.pk(dir);
-		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, dir];
+		const k = this.pk(tab.dir);
+		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, tab.dir];
 		this.#placeNew(k);
 		this.tabs.push(tab);
 		if (!o.restore && !o.defer) {
@@ -342,7 +363,7 @@ class ConsoleStore implements TabHost {
 		const t = this.cur;
 		if (!t) return;
 		// A tab on another page (notification, history): show its page.
-		if (!keepView && this.page !== ALL) this.page = this.pageOf(this.pk(t.cwd));
+		if (!keepView && this.page !== ALL) this.page = this.pageOf(this.pk(t.dir));
 		t.unread = false;
 		this.saveMeta();
 		requestAnimationFrame(() => {
@@ -385,7 +406,7 @@ class ConsoleStore implements TabHost {
 		} else {
 			t.customTitle = false;
 			t.title = '';
-			t.title = this.nextTabName(t.cwd, t.shell);
+			t.title = this.nextTabName(t.dir, t.shell);
 		}
 		this.saveMeta();
 	}
@@ -445,7 +466,7 @@ class ConsoleStore implements TabHost {
 	}
 
 	closeGroup(key: string) {
-		for (const t of this.tabs.filter((t) => this.pk(t.cwd) === key)) this.closeTab(t.id);
+		for (const t of this.tabs.filter((t) => this.pk(t.dir) === key)) this.closeTab(t.id);
 		this.secs = this.secs.filter((s) => this.pk(s) !== key);
 		const map = { ...this.secPage };
 		if (key in map) {
@@ -513,9 +534,9 @@ class ConsoleStore implements TabHost {
 			if (!groups.has(key)) groups.set(key, { key, cwd: dir, name, list: [] });
 		}
 		for (const tab of this.tabs) {
-			const key = this.pk(tab.cwd), gi = this.ginfo[key];
-			if (q && !tab.title.toLowerCase().includes(q) && !tab.cwd.toLowerCase().includes(q) && !(gi?.branch || '').toLowerCase().includes(q)) continue;
-			if (!groups.has(key)) groups.set(key, { key, cwd: tab.cwd, name: gi?.name || baseName(tab.cwd), list: [] });
+			const key = this.pk(tab.dir), gi = this.ginfo[key];
+			if (q && !tab.title.toLowerCase().includes(q) && !tab.dir.toLowerCase().includes(q) && !(gi?.branch || '').toLowerCase().includes(q)) continue;
+			if (!groups.has(key)) groups.set(key, { key, cwd: tab.dir, name: gi?.name || baseName(tab.dir), list: [] });
 			groups.get(key)!.list.push(tab);
 		}
 		// The search covers the open page only; the page ALL shows (and searches) every page,
@@ -554,7 +575,7 @@ class ConsoleStore implements TabHost {
 
 	// ---- background info ----
 	fetchAllInfo() {
-		for (const d of new Set([...this.secs, ...this.tabs.map((t) => t.cwd)])) this.fetchInfo(d);
+		for (const d of new Set([...this.secs, ...this.tabs.map((t) => t.dir)])) this.fetchInfo(d);
 	}
 	async fetchPodman() {
 		try {
@@ -654,7 +675,7 @@ class ConsoleStore implements TabHost {
 			if (t.working) {
 				const k = t.kind || 'shell';
 				this.aiTime.sec[k] = (this.aiTime.sec[k] || 0) + 1;
-				(this.#aiPend[t.id + '|' + k] ||= { kind: k, dir: t.cwd, secs: [] }).secs.push(now);
+				(this.#aiPend[t.id + '|' + k] ||= { kind: k, dir: t.dir, secs: [] }).secs.push(now);
 				t.runSec++;
 			} else if (t.runSec) t.runSec = 0;
 		}

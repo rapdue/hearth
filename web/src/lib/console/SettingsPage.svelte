@@ -185,6 +185,10 @@
 					<span class={lab}>{t.agent_hooks()}<span class={desc}>{t.agent_hooks_desc()}</span></span>
 					<Switch checked={settings.get('agentHooks') === '1'} onCheckedChange={(on) => settings.set('agentHooks', on ? '1' : '0')} data-set="agentHooks" />
 				</div>
+				<div class={row}>
+					<span class={lab}>{t.auto_move()}<span class={desc}>{t.auto_move_desc()}</span></span>
+					<Switch checked={settings.get('autoMove') === '1'} disabled={settings.get('agentHooks') !== '1'} onCheckedChange={(on) => settings.set('autoMove', on ? '1' : '0')} data-set="autoMove" />
+				</div>
 				<div class="{row} flex-col !items-stretch">
 					<span class={lab}>{t.default_folder()}<span class={desc}>{t.default_folder_desc()}</span></span>
 					<input class="{sel} mt-1 w-full !max-w-none font-mono text-[11.5px]" value={settings.homeDir()} onchange={(e) => settings.set('homeDir', e.currentTarget.value.trim())} data-inp="homeDir" />

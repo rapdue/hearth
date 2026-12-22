@@ -782,12 +782,15 @@ const ptySessions = createPtySessions({ spawn: pty.spawn, hookEnv: id => (hookUr
 async function agentState(req, res, url) {
   if (req.method !== 'POST' || !hasHookToken(req)) return send(res, 403, { error: 'forbidden' });
   let body = '';
+  req.setEncoding('utf8');
   for await (const ch of req) if (body.length < 1e6) body += ch;
   let data = {};
   try { data = JSON.parse(body) || {}; } catch {}
   const tab = url.searchParams.get('tab') || '';
   const state = stateOf(url.searchParams.get('event'), data, agentStates.get(tab));
   if (state && ptySessions.setState(tab, state, url.searchParams.get('cli') || '')) agentStates.set(tab, state);
+  // Off by default: the tab then stays in the section it was started in.
+  if (getStore().getSettings().settings.autoMove === '1') ptySessions.follow(tab, data, url.searchParams.get('cli') || '');
   send(res, 200, {});
 }
 function syncAgentHooks() {
@@ -817,6 +820,7 @@ wss.on('connection', (ws, req) => {
     data: data => send({ type: 'data', data }),
     exit: code => send({ type: 'exit', code }),
     state: (state, replay, cli) => send({ type: 'state', state, replay, cli }),
+    folder: ({ dir, create }) => send({ type: 'folder', dir, create }),
   });
 
   ws.on('message', raw => {

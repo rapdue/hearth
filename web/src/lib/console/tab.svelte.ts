@@ -22,6 +22,8 @@ export interface TabHost {
 	notify(tab: Tab, msg: string): void;
 	fetchInfo(dir: string): void;
 	paste(tab: Tab): void;
+	/** The AI CLI in the tab works in another folder now. create: a section may be opened for it. */
+	follow(tab: Tab, dir: string, create: boolean): void;
 }
 
 export type TabMeta = {
@@ -34,6 +36,8 @@ export type TabMeta = {
 	unread?: boolean;
 	doneAt?: number;
 	resume?: string;
+	/** Folder of the section the tab moved to with its AI CLI ('' = the one it was started in). */
+	moved?: string;
 };
 
 // Links printed by programs (OSC 8, e.g. gh or git): open directly, without xterm's confirm and
@@ -62,8 +66,10 @@ export function termFont() {
 
 export class Tab {
 	readonly id: string;
+	/** Where the tab was started: its shell starts, and an AI session resumes, there. */
 	readonly cwd: string;
 	readonly shell: string;
+	moved = $state('');
 	title = $state('');
 	customTitle = $state(false);
 	/** The AI CLI running in the tab ('' = a shell). */
@@ -98,6 +104,7 @@ export class Tab {
 		this.#host = host;
 		this.id = m.id;
 		this.cwd = m.cwd;
+		this.moved = m.moved || '';
 		this.shell = m.shell;
 		this.title = m.title;
 		this.customTitle = !!m.customTitle;
@@ -139,8 +146,13 @@ export class Tab {
 		if (this.#host.isActive(this)) this.fitNow();
 	}
 
+	/** Folder of the section the tab is shown in. With the setting off, always the start folder. */
+	get dir() {
+		return (settings.get('autoMove') === '1' && this.moved) || this.cwd;
+	}
+
 	get meta(): TabMeta {
-		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume };
+		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, moved: this.moved };
 	}
 
 	#setKind(k: string) {
@@ -321,7 +333,7 @@ export class Tab {
 		this.connect();
 	}
 
-	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string }) {
+	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean }) {
 		const fits = (m.cols || 0) > 20 && (m.rows || 0) > 5;
 		if (m.type === 'resize') {
 			if (fits)
@@ -351,6 +363,8 @@ export class Tab {
 			// The hook names its CLI: nothing to guess.
 			if (isAgent(m.cli)) this.#setKind(m.cli);
 			this.#onState(m.state || '', !!m.replay);
+		} else if (m.type === 'folder') {
+			this.#host.follow(this, m.dir!, !!m.create);
 		} else if (m.type === 'data') {
 			const data = m.data || '';
 			if (!this.#live) this.#settle(true);
@@ -397,6 +411,7 @@ export class Tab {
 	/** Starts the shell (or AI CLI) of the tab again. */
 	restart() {
 		this.kind = isAgent(this.shell) ? this.shell : '';
+		this.moved = '';
 		this.lost = false;
 		this.term.reset();
 		this.connect(true);

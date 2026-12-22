@@ -20,6 +20,8 @@ browser tab, and comes back after a restart.
   analytics page also reads the local logs of the AI CLIs (turns, tokens, models).
   With *AI CLI status through hooks* (Settings, off by default) Claude Code, Codex, GitHub Copilot and
   Antigravity report working, waiting and done themselves; otherwise Hearth judges by the terminal output.
+  With *Auto move session to new folder* (off by default, needs the hooks) a tab follows its AI CLI to the
+  section of the folder or worktree it works in.
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.
 - **Sections and pages.** Colors, renaming, fixed / A–Z / last-finished order, collapse all; pages

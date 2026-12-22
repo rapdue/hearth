@@ -1,5 +1,6 @@
 const fs = require('fs');
 const os = require('os');
+const { folderOf, startFolder } = require('./agent-folder');
 
 const SCROLLBACK_MAX = 120000;
 const SCROLLBACK_KEEP = 100000;
@@ -129,7 +130,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
         listener.exit(-1);
         return { write() {}, resize() {}, detach() {} };
       }
-      sess = { term, buf: '', listeners: new Set([listener]), cols, rows };
+      sess = { term, buf: '', listeners: new Set([listener]), cols, rows, dir };
       if (id) sessions.set(id, sess);
       listener.init({ cols, rows, fresh: true });
       term.onData(data => {
@@ -146,6 +147,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       if (sess.buf) listener.data(sess.buf);
       sess.listeners.add(listener);
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
+      if (sess.moved && listener.folder) listener.folder(sess.moved);
       if (resizeIfValid(sess, cols, rows)) announceSize(sess, null);
     }
     const s = sess;
@@ -162,13 +164,25 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
   // State an AI CLI reported through its hooks. false: no such session.
   function setState(id, state, cli = '') {
     const s = id && sessions.get(id);
-    if (!s) return false;
-    // A CLI started by the one that is busy here (e.g. as its tool) inherits the tab: not its state.
-    if (cli && s.cli && cli !== s.cli && (s.state === 'working' || s.state === 'waiting')) return false;
+    if (!s || nested(s, cli)) return false;
     s.cli = state === 'end' ? '' : cli;
     s.state = state === 'end' ? '' : state;
     for (const l of s.listeners) if (l.state) l.state(state, false, cli);
     return true;
+  }
+
+  // A CLI started by the one that is busy here (e.g. as its tool) inherits the tab: not its events.
+  const nested = (s, cli) => !!cli && !!s.cli && cli !== s.cli && (s.state === 'working' || s.state === 'waiting');
+
+  // The folder the AI CLI works in, from a hook event: told to the windows when it changes.
+  function follow(id, body, cli = '') {
+    const s = id && sessions.get(id);
+    if (!s || nested(s, cli)) return;
+    s.seen ||= startFolder(s.dir);
+    const moved = folderOf(body, s.seen);
+    if (!moved) return;
+    s.moved = moved;
+    for (const l of s.listeners) if (l.folder) l.folder(moved);
   }
 
   // Tells the attached windows the pty's size, except the one that set it.
@@ -176,7 +190,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     for (const l of sess.listeners) if (l !== except && l.resize) l.resize({ cols: sess.cols, rows: sess.rows });
   }
 
-  return { attach, kill, setState };
+  return { attach, kill, setState, follow };
 }
 
 module.exports = { createPtySessions, resolveShell, listShells, findGitBash, loginShell, winPowerShell };
