@@ -17,6 +17,9 @@
 
 	let { g }: { g: Group } = $props();
 	const drag = con.drag;
+	// A press on a header button must not drag the section: the slightest mouse movement would
+	// start the drag and swallow the click.
+	let onButton = $state(false);
 
 	const color = $derived(con.colorOf(g.key));
 	const col = $derived(con.collapsed.has(g.key));
@@ -54,9 +57,10 @@
 >
 	<div
 		class="gh group/gh relative flex cursor-pointer items-center gap-1.5 px-2.5 py-2 transition-colors select-none"
-		draggable={!renaming}
+		draggable={!renaming && !onButton}
 		role="button"
 		tabindex="-1"
+		onpointerdown={(e) => (onButton = !!(e.target as Element).closest('button'))}
 		ondragstart={(e) => {
 			drag.key = g.key;
 			e.dataTransfer!.effectAllowed = 'move';

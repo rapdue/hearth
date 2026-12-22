@@ -216,5 +216,10 @@
 	"download": "Herunterladen",
 	"release_notes": "Was ist neu",
 	"portable_update_tip": "Die portable Version aktualisiert sich nicht selbst: lade die neue herunter (oder nimm den Installer, der das kann).",
-	"system_section": "System"
+	"system_section": "System",
+	"clone_add": "Git clone",
+	"clone_url": "Repository-Adresse",
+	"clone_into": "nach",
+	"clone_name": "Ordnername",
+	"clone_do": "Klonen"
 }

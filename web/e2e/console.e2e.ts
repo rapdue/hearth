@@ -135,3 +135,31 @@ test('an AI CLI update runs in its own System section', async ({ page }) => {
 	await expect(sys).toContainText('Update Fake CLI');
 	await expect(terminalText(page)).toContainText('hearth-update-ok', { timeout: 15000 });
 });
+
+test('the plus of a section opens its menu even when the mouse moves during the click', async ({ page }) => {
+	await page.goto('/');
+	const b = (await page.locator('[data-add]').first().boundingBox())!;
+	await page.mouse.move(b.x + 8, b.y + 10);
+	await page.mouse.down();
+	await page.mouse.move(b.x + 16, b.y + 10, { steps: 3 });
+	await page.mouse.up();
+	await expect(page.locator('[data-menu=new]')).toBeVisible();
+});
+
+test('git clone from the card below the sections; the folder is remembered per page', async ({ page }) => {
+	const dest = tempDir('clones');
+	await page.goto('/');
+	await page.locator('[data-clone-open]').click();
+	// An address nothing listens on: the folder, the section and the tab are what is tested.
+	await page.locator('[data-clone-url]').fill('git clone http://127.0.0.1:1/foo/bar.git');
+	await expect(page.locator('[data-clone-name]')).toHaveValue('bar');
+	await page.locator('[data-clone-dest]').fill(dest);
+	await page.locator('[data-clone-go]').click();
+	await expect(page.locator('.grp')).toHaveCount(2);
+	await expect(page.locator('.grp').nth(1).locator('[data-files]')).toContainText('bar');
+	await expect(terminalText(page)).toContainText('git clone');
+
+	await page.locator('[data-clone-open]').click();
+	await page.locator('[data-clone-url]').fill('git@example.com:foo/next.git');
+	await expect(page.locator('[data-clone-dest]')).toHaveValue(dest);
+});

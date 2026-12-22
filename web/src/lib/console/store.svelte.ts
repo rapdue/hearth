@@ -406,6 +406,23 @@ class ConsoleStore implements TabHost {
 		return this.addTab(dir, this.defShell, { title, customTitle: true });
 	}
 
+	// ---- git clone ----
+	/** Target folder of a clone: remembered per page; the page ALL uses the default folder. */
+	cloneDir() {
+		const saved = settings.json<Record<string, string>>('consoleCloneDir', {});
+		return (this.page !== ALL && saved[this.page]) || settings.homeDir();
+	}
+	/** Clones into dest/name: a new section whose first tab runs git, so its prompts can be answered. */
+	async clone(url: string, dest: string, name: string) {
+		const page = this.page;
+		const r = await post<{ cwd: string; cloned: boolean }>('clonedir', { url, dest, name });
+		if (page !== ALL) settings.setJson('consoleCloneDir', { ...settings.json('consoleCloneDir', {}), [page]: dest });
+		this.uncollapse(this.pk(r.cwd));
+		if (r.cloned) return this.addSection(r.cwd);
+		const tab = this.addTab(r.cwd, this.defShell, { title: 'git clone', customTitle: true });
+		tab.pendingInput = `git clone -- "${url}" .\r`;
+	}
+
 	// ---- sections ----
 	addSection(p: string) {
 		const dir = (p || this.baseDir()).trim();

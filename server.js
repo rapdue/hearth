@@ -13,6 +13,7 @@ const instance = require('./instance');
 const { hostAllowed, originAllowed, parseHosts } = require('./hosts');
 const EXTRA_HOSTS = parseHosts(process.env.HEARTH_HOSTS);
 const { listContainers } = require('./containers');
+const { prepareClone } = require('./clone');
 const { nativePath, claudeDirToPath } = require('./paths');
 const WIN = process.platform === 'win32';
 // The desktop app may have been started with an old PATH (tools installed since login): see win-path.js.
@@ -285,6 +286,10 @@ const api = {
     try { await git(q.repo, ['rev-parse', '--verify', 'HEAD']); } catch { hasHead = false; }
     await git(q.repo, hasHead ? ['restore', '--staged', '--', q.file] : ['rm', '--cached', '-r', '-q', '--', q.file]);
     return { ok: true };
+  },
+  // Folder for a git clone from the sidebar (see clone.js).
+  async clonedir(p) {
+    return prepareClone(p, dir => git(dir, ['remote', 'get-url', 'origin']).catch(() => ''));
   },
   async cd(q) {
     const target = path.resolve(q.cwd || os.homedir(), q.dir || '.');
@@ -732,7 +737,7 @@ const handler = async (req, res) => {
     const name = url.pathname.slice(5);
     const fn = api[name];
     if (!fn) return send(res, 404, { error: 'not found' });
-    const mutating = name === 'stage' || name === 'unstage' || name === 'commit' || name === 'gitop' || name === 'cd' || name === 'killpty' || name === 'pasteimg' || name === 'savesettings' || name === 'addtime' || name === 'reveal' || name === 'openeditor' || name === 'browseraccess' || name === 'appupdateact';
+    const mutating = name === 'stage' || name === 'unstage' || name === 'commit' || name === 'gitop' || name === 'cd' || name === 'killpty' || name === 'pasteimg' || name === 'savesettings' || name === 'addtime' || name === 'reveal' || name === 'openeditor' || name === 'browseraccess' || name === 'appupdateact' || name === 'clonedir';
     if (mutating && (req.method !== 'POST' || req.headers['x-gv'] !== '1')) return send(res, 403, { error: 'forbidden' });
     try {
       let params = Object.fromEntries(url.searchParams);
