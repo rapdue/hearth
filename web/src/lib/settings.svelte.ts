@@ -39,6 +39,8 @@ class Settings {
 	#map: Record<string, string> = {};
 	#last: Record<string, string | null> = {};
 	#pulling = false;
+	/** Settled once every change sent so far has reached the server. */
+	#sending: Promise<unknown> = Promise.resolve();
 	/** Tab changes sent one after the other; gen counts them, busy those still out. */
 	#tabSave: Promise<unknown> = Promise.resolve();
 	#tabGen = 0;
@@ -152,7 +154,8 @@ class Settings {
 				n++;
 			}
 		}
-		if (n) await post('savesettings', { set }, { keepalive }).catch(() => {});
+		if (n) this.#sending = Promise.all([this.#sending, post('savesettings', { set }, { keepalive }).catch(() => {})]);
+		await this.#sending;
 	}
 
 	/** Saves this window's changes to the open tabs; the server merges them with other windows'. */
