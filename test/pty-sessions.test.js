@@ -39,6 +39,18 @@ test('re-attach: init{fresh:false} with stored size, then replay of buffered out
   assert.equal(l1.events.length, 2, 'detached listener gets nothing more');
 });
 
+test('re-attach with the same size: one row shorter for a moment, so a full-screen program draws all again', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { pty, sessions } = setup();
+  sessions.attach(opts(), createListener()).detach();
+  const l = createListener();
+  sessions.attach(opts(), l);
+  assert.deepEqual(pty.spawned[0].resizes, [[100, 29]]);
+  t.mock.timers.tick(100);
+  assert.deepEqual(pty.spawned[0].resizes, [[100, 29], [100, 30]]);
+  assert.ok(!l.events.some(e => e.type === 'resize'), 'the windows keep their size');
+});
+
 test('resize guard: ignores tiny or unchanged sizes, applies valid changes', () => {
   const { pty, sessions } = setup();
   const h = sessions.attach(opts(), createListener());
@@ -56,9 +68,9 @@ test('re-attach applies a valid new size, ignores an invalid one', () => {
   sessions.attach(opts(), createListener()).detach();
   const l = createListener();
   sessions.attach(opts({ cols: 20, rows: 5 }), l);
-  assert.deepEqual(pty.spawned[0].resizes, []);
+  assert.deepEqual(pty.spawned[0].resizes, [[100, 29]]); // the repaint, at the stored size
   sessions.attach(opts({ cols: 140, rows: 50 }), createListener());
-  assert.deepEqual(pty.spawned[0].resizes, [[140, 50]]);
+  assert.deepEqual(pty.spawned[0].resizes, [[100, 29], [140, 50]]);
 });
 
 test('restart kills the old pty and spawns a fresh one', () => {
@@ -184,7 +196,7 @@ test('a size change by one window is announced to the other windows', () => {
   const ha = sessions.attach(opts(), a);
   sessions.attach(opts(), b);
   ha.resize(140, 40);
-  assert.deepEqual(pty.spawned[0].resizes, [[140, 40]]);
+  assert.deepEqual(pty.spawned[0].resizes, [[100, 29], [140, 40]]);
   assert.deepEqual(b.events.at(-1), { type: 'resize', cols: 140, rows: 40 });
   assert.ok(!a.events.some(e => e.type === 'resize'), 'the window that resized already has that size');
   const c = createListener();

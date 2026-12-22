@@ -98,6 +98,16 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     return false;
   }
 
+  // The replay holds only the end of the output, and a full-screen program (e.g. Claude Code) redraws
+  // just what changed: the rest would stay blank. A new size makes it draw everything again, so the pty
+  // is one row shorter for a moment. The delay lets the program see both sizes.
+  function repaint(sess) {
+    const size = rows => { try { sess.term.resize(sess.cols, rows); } catch {} };
+    clearTimeout(sess.repaint);
+    size(sess.rows - 1);
+    sess.repaint = setTimeout(() => size(sess.rows), 100);
+  }
+
   function kill(id) {
     const s = id && sessions.get(id);
     if (s) { sessions.delete(id); try { s.term.kill(); } catch {} }
@@ -150,6 +160,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (sess.moved && listener.folder) listener.folder(sess.moved);
       if (resizeIfValid(sess, cols, rows)) announceSize(sess, null);
+      else repaint(sess);
     }
     const s = sess;
     return {
