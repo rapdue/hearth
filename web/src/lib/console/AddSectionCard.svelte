@@ -26,7 +26,8 @@
 			const d = await get<Listing>('browse', { path });
 			if (n !== seq) return;
 			list = d;
-			input = d.path;
+			// Keep a path the user typed while this listing was still in flight.
+			if (input === path) input = d.path;
 		} catch (e) {
 			if (n === seq) error = (e as Error).message;
 		}
@@ -45,10 +46,13 @@
 		close();
 	}
 	// Enter on a typed path goes there first; Enter again adds the listed folder.
-	function submit(e: SubmitEvent) {
-		e.preventDefault();
+	function go() {
 		if (input.trim() !== list?.path) load(input.trim());
 		else if (list.path) add(list.path);
+	}
+	function submit(e: SubmitEvent) {
+		e.preventDefault();
+		go();
 	}
 
 	const tib = 'flex size-6 flex-none cursor-pointer items-center justify-center rounded-md text-dim transition-colors enabled:hover:bg-hover-2 enabled:hover:text-foreground disabled:cursor-default disabled:opacity-40';
@@ -82,6 +86,6 @@
 				{/each}
 			{/if}
 		</div>
-		<button class="self-end rounded-md bg-blue px-2.5 py-1 font-medium text-white transition-colors enabled:cursor-pointer enabled:hover:bg-blue-hover disabled:opacity-40" disabled={!list?.path} {@attach (el) => (void list, el.scrollIntoView({ block: 'nearest' }))} data-pick-go>{t.add_section()} ↵</button>
+		<button type="button" class="self-end rounded-md bg-blue px-2.5 py-1 font-medium text-white transition-colors enabled:cursor-pointer enabled:hover:bg-blue-hover disabled:opacity-40" disabled={!list?.path} onclick={go} {@attach (el) => (void list, el.scrollIntoView({ block: 'nearest' }))} data-pick-go>{t.add_section()} ↵</button>
 	</form>
 {/if}

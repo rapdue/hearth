@@ -3,7 +3,7 @@ import { saveSettings, tempDir, terminalText, typeInTerminal } from './helpers';
 
 test.beforeEach(async ({ request }) => {
 	// Every test starts with no tabs and its own default folder.
-	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleLabels: null, consoleGrpNames: null, secSort: null, lang: null, consolePages: null, consoleSecPage: null, homeDir: tempDir('home') });
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleLabels: null, consoleGrpNames: null, secSort: null, lang: null, consolePages: null, consoleSecPage: null, cloneCard: null, homeDir: tempDir('home') });
 });
 
 test('a terminal runs commands and survives a reload', async ({ page }) => {
@@ -180,10 +180,7 @@ test('+ Section picks a folder; the git clone button can be hidden in the settin
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'nord');
 	await page.goto('/settings');
 	await page.locator('[data-set=cloneCard]').click();
-	await page.keyboard.press('Escape');
-	await page.goto('/');
+	await page.locator('[data-back]').click();
 	await expect(page.locator('[data-pick-open]')).toBeVisible();
 	await expect(page.locator('[data-clone-open]')).toBeHidden();
-	await page.goto('/settings');
-	await page.locator('[data-set=cloneCard]').click();
 });
