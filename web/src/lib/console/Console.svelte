@@ -76,6 +76,23 @@
 		return c.status === 'on' ? t.tty_active() : c.status === 'conn' ? t.connecting() : c.status === 'off' ? t.exited() : t.disconnected();
 	});
 
+	// Restart ends what runs in the tab: with an AI CLI or work going on it takes a second click.
+	let armed = $state('');
+	let armTimer: ReturnType<typeof setTimeout> | undefined;
+	function restart() {
+		const c = con.cur;
+		if (!c) return;
+		clearTimeout(armTimer);
+		if (c.lost) return c.reconnect();
+		if (armed !== c.id && c.status === 'on' && (c.kind || c.working)) {
+			armed = c.id;
+			armTimer = setTimeout(() => (armed = ''), 4000);
+			return;
+		}
+		armed = '';
+		con.restartTab();
+	}
+
 	// Sidebar width: drag the splitter, double-click resets.
 	let sideW = $state(settings.get('consoleSideW') || '');
 	$effect(() => {
@@ -258,7 +275,9 @@
 				</div>
 			{/if}
 			<div class="ml-auto flex flex-none items-center gap-1.5">
-				<button class={hbtn} onclick={() => con.restartTab()} data-restart><RotateCw class="size-3.5 text-dim" />{t.restart()}</button>
+				<button class="{hbtn} {armed && armed === con.cur?.id ? '!border-err !text-err' : ''}" title={con.cur?.lost ? t.reconnect_tip() : t.restart_tip()} onclick={restart} data-restart
+					><RotateCw class="size-3.5 text-dim" />{con.cur?.lost ? t.reconnect() : armed && armed === con.cur?.id ? t.restart_confirm() : t.restart()}</button
+				>
 				<button class={hbtn} onclick={() => con.cur?.term.clear()}><Trash2 class="size-3.5 text-dim" />{t.clear()}</button>
 				<span class="mx-0.5 h-3.5 w-px bg-line-2"></span>
 				<span class="inline-flex items-center gap-1.5 rounded-full border border-line bg-field px-2.5 py-0.5 text-[11px] font-medium {con.cur?.status === 'on' ? 'text-ok' : con.cur?.status === 'err' ? 'text-err' : 'text-dim'}">

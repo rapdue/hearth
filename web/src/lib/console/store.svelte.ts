@@ -243,12 +243,18 @@ class ConsoleStore implements TabHost {
 			setInterval(() => this.fetchAllInfo(), 8000)
 		);
 		addEventListener('pagehide', this.#onPageHide);
+		addEventListener('online', this.#onWake);
+		addEventListener('focus', this.#onWake);
+		document.addEventListener('visibilitychange', this.#onWake);
 	}
 
 	/** Leaves the console page: terminals close, the ptys keep running on the server. */
 	destroy() {
 		this.flushAiTime(true);
 		removeEventListener('pagehide', this.#onPageHide);
+		removeEventListener('online', this.#onWake);
+		removeEventListener('focus', this.#onWake);
+		document.removeEventListener('visibilitychange', this.#onWake);
 		for (const i of this.#intervals) clearInterval(i);
 		this.#intervals = [];
 		for (const t of this.tabs) t.dispose();
@@ -256,6 +262,11 @@ class ConsoleStore implements TabHost {
 		this.act = null;
 		this.#wrap = null;
 	}
+
+	// Back from standby or another window: don't wait for the next retry.
+	#onWake = () => {
+		if (!document.hidden) for (const t of this.tabs) t.reconnect();
+	};
 
 	// ---- TabHost ----
 	isActive = (tab: Tab) => tab.id === this.act;

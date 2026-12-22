@@ -60,6 +60,8 @@ export class Tab {
 	doneAt = $state(0);
 	working = $state(false);
 	status = $state<TabStatus>('conn');
+	/** The connection dropped (e.g. standby); the pty on the server runs on. */
+	lost = $state(false);
 	/** Seconds of the current run, while working. */
 	runSec = $state(0);
 	resume: string;
@@ -75,6 +77,7 @@ export class Tab {
 	/** The AI CLI reports its state through hooks: its output is not judged then. */
 	#hooked = false;
 	#kindAt = 0;
+	#tries = 0;
 	#cmdBuf = '';
 	#timers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
 	#disposed = false;
@@ -254,7 +257,7 @@ export class Tab {
 		this.status = 'conn';
 		this.#live = false;
 		this.#unhook();
-		for (const k of ['idle', 'lt', 'ltMax']) clearTimeout(this.#timers[k]);
+		for (const k of ['idle', 'lt', 'ltMax', 'retry']) clearTimeout(this.#timers[k]);
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		const sh = isAgent(this.kind) ? this.kind : this.shell;
 		const res = this.resume || (!restart && this.#autoResume ? this.#autoResume : '');
@@ -270,14 +273,28 @@ export class Tab {
 				setTimeout(() => ws.readyState === 1 && ws.send(JSON.stringify({ type: 'input', data: cmd })), 1500);
 			}
 			this.status = 'on';
+			this.lost = false;
+			this.#tries = 0;
 			this.#settle();
 			if (this.#host.isActive(this)) this.term.focus();
 		};
 		ws.onmessage = (e) => this.#onMessage(JSON.parse(e.data));
 		ws.onclose = () => {
-			if (this.status !== 'off') this.status = 'err';
+			if (this.status === 'off') return;
+			this.status = 'err';
+			this.lost = true;
+			this.working = false;
+			this.#timers.retry = setTimeout(() => this.reconnect(), Math.min(1000 * 2 ** this.#tries++, 10000));
 		};
 		this.#host.fetchInfo(this.cwd);
+	}
+
+	/** Attaches again after a dropped connection; nothing is ended. */
+	reconnect() {
+		if (!this.lost || this.status === 'conn') return;
+		// Should the server be gone, an AI CLI picks up its session, as after a reload.
+		if (isAgent(this.kind) && !this.resume) this.#autoResume = '__last__';
+		this.connect();
 	}
 
 	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string }) {
@@ -290,6 +307,8 @@ export class Tab {
 					/* disposed */
 				}
 		} else if (m.type === 'init') {
+			// The scrollback follows: without this a reconnect would show it twice.
+			if (!m.fresh) this.term.reset();
 			if (fits)
 				try {
 					this.term.resize(m.cols!, m.rows!);
@@ -354,6 +373,7 @@ export class Tab {
 	/** Starts the shell (or AI CLI) of the tab again. */
 	restart() {
 		this.kind = isAgent(this.shell) ? this.shell : '';
+		this.lost = false;
 		this.term.reset();
 		this.connect(true);
 	}
