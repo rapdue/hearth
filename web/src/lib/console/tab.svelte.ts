@@ -72,6 +72,8 @@ export class Tab {
 	#host: TabHost;
 	#autoResume: string;
 	#live = false;
+	/** The AI CLI reports its state through hooks: its output is not judged then. */
+	#hooked = false;
 	#kindAt = 0;
 	#cmdBuf = '';
 	#timers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
@@ -120,6 +122,33 @@ export class Tab {
 		this.#host.saveMeta();
 	}
 
+	// Output, the bell and the notification codes only count while no hooks report.
+	#signal(msg: string) {
+		if (this.#live && !this.#hooked) this.#host.notify(this, msg);
+	}
+
+	#unhook() {
+		this.#hooked = false;
+		clearTimeout(this.#timers.quiet);
+	}
+
+	// An interrupted turn reports no end: without output for this long it is over.
+	#watchQuiet() {
+		clearTimeout(this.#timers.quiet);
+		this.#timers.quiet = setTimeout(() => (this.working = false), 15000);
+	}
+
+	#onState(state: string, replay: boolean) {
+		clearTimeout(this.#timers.idle);
+		clearTimeout(this.#timers.wt);
+		clearTimeout(this.#timers.quiet);
+		this.#hooked = state !== 'end';
+		this.working = state === 'working';
+		if (this.working) this.#watchQuiet();
+		else if (!replay && state === 'waiting') this.#host.notify(this, t.notify_waiting());
+		else if (!replay && state === 'done') this.#host.notify(this, t.notify_done());
+	}
+
 	#wire() {
 		const term = this.term;
 		term.attachCustomKeyEventHandler((e) => {
@@ -148,13 +177,13 @@ export class Tab {
 			if (k) this.#setKind(k);
 			else if (this.kind && !isAgent(this.shell) && isShellTitle(title)) this.#setKind('');
 		});
-		term.onBell(() => this.#live && this.#host.notify(this, t.notify_signal()));
+		term.onBell(() => this.#signal(t.notify_signal()));
 		term.parser.registerOscHandler(9, (d) => {
-			if (this.#live) this.#host.notify(this, d || t.notify_done());
+			this.#signal(d || t.notify_done());
 			return true;
 		});
 		term.parser.registerOscHandler(777, (d) => {
-			if (this.#live) this.#host.notify(this, d.split(';').pop() || t.notify_done());
+			this.#signal(d.split(';').pop() || t.notify_done());
 			return true;
 		});
 		term.onData((data) => {
@@ -222,6 +251,7 @@ export class Tab {
 		const size = active ? { cols: this.term.cols, rows: this.term.rows } : this.#host.activeSize() || { cols: 100, rows: 30 };
 		this.status = 'conn';
 		this.#live = false;
+		this.#unhook();
 		for (const k of ['idle', 'lt', 'ltMax']) clearTimeout(this.#timers[k]);
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
 		const sh = isAgent(this.kind) ? this.kind : this.shell;
@@ -248,7 +278,7 @@ export class Tab {
 		this.#host.fetchInfo(this.cwd);
 	}
 
-	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number }) {
+	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean }) {
 		const fits = (m.cols || 0) > 20 && (m.rows || 0) > 5;
 		if (m.type === 'resize') {
 			if (fits)
@@ -272,6 +302,8 @@ export class Tab {
 					this.#host.saveMeta();
 				}
 			}
+		} else if (m.type === 'state') {
+			this.#onState(m.state || '', !!m.replay);
 		} else if (m.type === 'data') {
 			const data = m.data || '';
 			if (!this.#live) this.#settle(true);
@@ -287,9 +319,14 @@ export class Tab {
 					// Back at the shell prompt: the AI CLI has ended.
 					this.#cmdBuf = '';
 					this.#setKind('');
+					this.#unhook();
 				}
 			}
 			const plain = data.replace(ANSI, '').trim();
+			if (this.#hooked) {
+				if (this.working && plain.length > 2) this.#watchQuiet();
+				return;
+			}
 			if (this.#live && plain.length > 2) {
 				this.working = true;
 				clearTimeout(this.#timers.wt);
@@ -303,6 +340,7 @@ export class Tab {
 			clearTimeout(this.#timers.idle);
 			clearTimeout(this.#timers.wt);
 			this.working = false;
+			this.#unhook();
 			this.status = 'off';
 			this.term.writeln(`\r\n\x1b[90m${t.process_exited_line({ code: String(m.code) })}\x1b[0m`);
 			this.#host.notify(this, t.notify_exited());

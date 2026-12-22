@@ -84,7 +84,7 @@ async function listShells({ platform = process.platform, exists = fs.existsSync,
   return out;
 }
 
-function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env }) {
+function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env, hookEnv = () => ({}) }) {
   const sessions = new Map();
 
   function resizeIfValid(sess, cols, rows) {
@@ -110,7 +110,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     if (!sess) {
       const dir = cwd && exists(cwd) ? cwd : homedir();
       const { file, args } = resolveShell(shell, { platform, exists, resume, env });
-      const ptyEnv = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
+      const ptyEnv = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(id ? hookEnv(id) : {}) };
       delete ptyEnv.NO_COLOR;
       const start = f => spawn(f, args, { name: 'xterm-256color', cols, rows, cwd: dir, env: ptyEnv });
       let term;
@@ -145,6 +145,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       listener.init({ cols: sess.cols, rows: sess.rows, fresh: false });
       if (sess.buf) listener.data(sess.buf);
       sess.listeners.add(listener);
+      if (sess.state && listener.state) listener.state(sess.state, true);
       if (resizeIfValid(sess, cols, rows)) announceSize(sess, null);
     }
     const s = sess;
@@ -158,12 +159,21 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     };
   }
 
+  // State an AI CLI reported through its hooks. false: no such session.
+  function setState(id, state) {
+    const s = id && sessions.get(id);
+    if (!s) return false;
+    s.state = state === 'end' ? '' : state;
+    for (const l of s.listeners) if (l.state) l.state(state, false);
+    return true;
+  }
+
   // Tells the attached windows the pty's size, except the one that set it.
   function announceSize(sess, except) {
     for (const l of sess.listeners) if (l !== except && l.resize) l.resize({ cols: sess.cols, rows: sess.rows });
   }
 
-  return { attach, kill };
+  return { attach, kill, setState };
 }
 
 module.exports = { createPtySessions, resolveShell, listShells, findGitBash, loginShell, winPowerShell };

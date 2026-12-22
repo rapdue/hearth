@@ -63,6 +63,8 @@
 	"notify_waiting": "Fertig / wartet auf Eingabe",
 	"notify_signal": "Fertig / Signal",
 	"notify_exited": "Prozess beendet",
+	"agent_hooks": "Status der AI-CLIs über Hooks",
+	"agent_hooks_desc": "Claude Code, Codex, Copilot und Antigravity melden selbst, ob sie arbeiten, warten oder fertig sind. Hearth trägt dafür Hooks in ihre Benutzerkonfiguration ein; Ausschalten entfernt sie. Gilt für neu gestartete Konsolen. In Codex einmal mit /hooks bestätigen.",
 	"usage": "Usage",
 	"running_today": "Running-Zeit (heute)",
 	"reset_today_tip": "Heutige Running-Zeit zurücksetzen",

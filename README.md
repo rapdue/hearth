@@ -18,6 +18,8 @@ browser tab, and comes back after a restart.
 - **Status at a glance.** Each tab shows whether it is working, waiting for you or done, with
   optional desktop notifications. Running time is counted per tool and, for the AI CLIs, per section; the
   analytics page also reads the local logs of the AI CLIs (turns, tokens, models).
+  With *AI CLI status through hooks* (Settings, off by default) Claude Code, Codex, GitHub Copilot and
+  Antigravity report working, waiting and done themselves; otherwise Hearth judges by the terminal output.
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.
 - **Sections and pages.** Colors, renaming, fixed / A–Z / last-finished order, collapse all; pages

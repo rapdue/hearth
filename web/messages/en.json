@@ -63,6 +63,8 @@
 	"notify_waiting": "Done / waiting for input",
 	"notify_signal": "Done / signal",
 	"notify_exited": "Process exited",
+	"agent_hooks": "AI CLI status through hooks",
+	"agent_hooks_desc": "Claude Code, Codex, Copilot and Antigravity report themselves whether they work, wait or are done. Hearth adds hooks to their user configuration for this; switching off removes them. Applies to newly started consoles. In Codex, trust them once with /hooks.",
 	"usage": "Usage",
 	"running_today": "Running time (today)",
 	"reset_today_tip": "Reset today's running time",

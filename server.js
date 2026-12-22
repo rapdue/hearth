@@ -8,6 +8,7 @@ const { WebSocketServer } = require('ws');
 const { createPtySessions, listShells, loginShell, winPowerShell } = require('./pty-sessions');
 const { CLI_VERSIONS, checkVersions } = require('./cli-versions');
 const { openStore, dataDir } = require('./store');
+const { syncHooks, stateOf } = require('./agent-hooks');
 const instance = require('./instance');
 const { hostAllowed, originAllowed, parseHosts } = require('./hosts');
 const EXTRA_HOSTS = parseHosts(process.env.HEARTH_HOSTS);
@@ -122,7 +123,11 @@ const api = {
     return appUpdater.check();
   },
   settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: WIN && winPowerShell() === 'powershell.exe' ? 'powershell' : DEFAULT_SHELL, server: SERVER_ID, version: VERSION, systemDir: systemDir(), app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
-  savesettings(p) { return getStore().saveSettings(p); },
+  savesettings(p) {
+    const out = getStore().saveSettings(p);
+    if (p.set && 'agentHooks' in p.set) syncAgentHooks();
+    return out;
+  },
   // Desktop app only (its server has a token): open or close browser access.
   async browseraccess(p) {
     if (!TOKEN) return { error: 'Only in the desktop app' };
@@ -705,6 +710,7 @@ const handler = async (req, res) => {
   // Only loopback names (and HEARTH_HOSTS), and no requests sent by other sites' pages.
   if (!hostAllowed(req.headers.host, EXTRA_HOSTS) || !originAllowed(req.headers.origin, EXTRA_HOSTS)) return send(res, 403, { error: 'Hearth: host not allowed (HEARTH_HOSTS)' });
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/agentstate') return agentState(req, res, url);
   if (url.pathname === '/api/exec') {
     if (req.method !== 'POST' || req.headers['x-gv'] !== '1') return send(res, 403, { error: 'forbidden' });
     let body = ''; for await (const ch of req) body += ch;
@@ -762,7 +768,32 @@ let usageCache = { at: 0, val: { ok: false } };
 let cliVersionCache = { at: 0, val: null };
 let anaCache = { at: 0, val: { ok: false } };
 let sessCache = { at: 0, val: { ok: false, sessions: [] } };
-const ptySessions = createPtySessions({ spawn: pty.spawn });
+// The AI CLIs' hooks report here, with a token only Hearth's own terminals know.
+const HOOK_TOKEN = require('crypto').randomBytes(24).toString('hex');
+let hookUrl = '';
+const agentStates = new Map();
+const hasHookToken = req => req.headers['x-hearth-token'] === HOOK_TOKEN;
+const ptySessions = createPtySessions({ spawn: pty.spawn, hookEnv: id => (hookUrl ? { HEARTH_TAB: id, HEARTH_HOOK_URL: hookUrl, HEARTH_HOOK_TOKEN: HOOK_TOKEN } : {}) });
+async function agentState(req, res, url) {
+  if (req.method !== 'POST' || !hasHookToken(req)) return send(res, 403, { error: 'forbidden' });
+  let body = '';
+  for await (const ch of req) if (body.length < 1e6) body += ch;
+  let data = {};
+  try { data = JSON.parse(body) || {}; } catch {}
+  const tab = url.searchParams.get('tab') || '';
+  const state = stateOf(url.searchParams.get('event'), data, agentStates.get(tab));
+  if (state && ptySessions.setState(tab, state)) agentStates.set(tab, state);
+  send(res, 200, {});
+}
+function syncAgentHooks() {
+  try {
+    const on = getStore().getSettings().settings.agentHooks;
+    // Never set: leave the CLIs' configuration alone.
+    if (on === undefined) return;
+    for (const [cli, r] of Object.entries(syncHooks(on === '1', { scriptDir: path.join(dataDir(), 'hooks') })))
+      if (!['on', 'off', 'absent'].includes(r)) console.error(`Hearth: hooks of ${cli}: ${r}`);
+  } catch (e) { console.error('Hearth: hooks: ' + e.message); }
+}
 const wss = new WebSocketServer({ noServer: true });
 wss.on('connection', (ws, req) => {
   const u = new URL(req.url, 'http://localhost');
@@ -780,6 +811,7 @@ wss.on('connection', (ws, req) => {
     resize: m => send({ type: 'resize', ...m }),
     data: data => send({ type: 'data', data }),
     exit: code => send({ type: 'exit', code }),
+    state: (state, replay) => send({ type: 'state', state, replay }),
   });
 
   ws.on('message', raw => {
@@ -815,7 +847,8 @@ function listen(srv, port, host, gated) {
   }).then(p => { srv.closeAll = () => new Promise(r => { srv.close(() => r()); for (const s of sockets) s.destroy(); }); return p; });
 }
 const server = http.createServer((req, res) => {
-  if (!hasToken(req)) return send(res, 403, { error: 'Hearth: no access' });
+  // The hooks have no cookie: they are checked by their own token.
+  if (!hasToken(req) && !(hasHookToken(req) && req.url.startsWith('/api/agentstate?'))) return send(res, 403, { error: 'Hearth: no access' });
   return handler(req, res);
 });
 
@@ -838,6 +871,8 @@ async function start(port = PORT, host = HOST, { token = null, id = process.env.
   try {
     const p = await listen(server, port, host, true);
     if (!app) instance.updateLock(dataDir(), id, process.pid, { port: p });
+    hookUrl = `http://${['0.0.0.0', '::'].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${p}/api/agentstate`;
+    syncAgentHooks();
     try { adoptOldTabs(id); } catch {}
     return p;
   } catch (e) { instance.releaseLock(dataDir(), id, process.pid); throw e; }
