@@ -29,6 +29,15 @@ test('git view: diff, stage, commit and auto-refresh', async ({ page }) => {
 	git('status');
 });
 
+test('git view: a repository inside the repository shows a note, not an error', async ({ page }) => {
+	const { dir, git } = demoRepo();
+	git('init', '-q', path.join(dir, 'nested'));
+	fs.writeFileSync(path.join(dir, 'nested', 'a.txt'), 'x\n');
+	await page.goto('/?git=' + encodeURIComponent(dir));
+	await page.locator('[data-zone=u] [data-file="nested/"]').click();
+	await expect(page.locator('[data-detail]')).toContainText('folder with its own git repository');
+});
+
 test('/git?repo= opens the git view in the console', async ({ page }) => {
 	const { dir } = demoRepo();
 	await page.goto('/git?repo=' + encodeURIComponent(dir));

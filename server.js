@@ -221,7 +221,10 @@ const api = {
     const f = q.file, staged = q.staged === '1';
     if (q.untracked === '1') {
       const full = path.join(q.repo, f);
-      if (fs.statSync(full).size > 1e6) return { diff: '(file too large)' };
+      const st = fs.statSync(full);
+      // git lists a repository inside this one (e.g. a worktree under .claude/) as one folder, "dir/".
+      if (st.isDirectory()) return { diff: `diff --git a/${f} b/${f}\n@@ -0,0 +1 @@\n+(folder with its own git repository or worktree: open it to see its changes)` };
+      if (st.size > 1e6) return { diff: '(file too large)' };
       const ls = fs.readFileSync(full, 'utf8').split('\n');
       return { diff: `diff --git a/${f} b/${f}\n@@ -0,0 +1,${ls.length} @@\n` + ls.map(l => '+' + l).join('\n') };
     }

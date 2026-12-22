@@ -351,6 +351,9 @@ export class Tab {
 				} catch {
 					/* disposed */
 				}
+			// A size fitted while the socket was still connecting never reached the pty (a tab opened
+			// from the git, files or empty view): fit again, which sends it.
+			if (this.#host.isActive(this)) this.fitNow();
 			if (m.fresh) {
 				const k = isAgent(this.shell) ? this.shell : '';
 				if (this.kind !== k || this.unread) {
