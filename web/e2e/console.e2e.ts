@@ -162,4 +162,6 @@ test('git clone from the card below the sections; the folder is remembered per p
 	await page.locator('[data-clone-open]').click();
 	await page.locator('[data-clone-url]').fill('git@example.com:foo/next.git');
 	await expect(page.locator('[data-clone-dest]')).toHaveValue(dest);
+	await page.locator('[data-clone-close]').click();
+	await expect(page.locator('[data-clone]')).toBeHidden();
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Plus from '@lucide/svelte/icons/plus';
+	import X from '@lucide/svelte/icons/x';
 	import { t } from '#lib/i18n.svelte.js';
 	import { con } from './store.svelte.js';
 	import { parseClone } from './clone.js';
@@ -46,7 +47,10 @@
 {:else}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<form class="flex flex-none flex-col gap-1.5 rounded-xl border border-dashed border-link-border bg-link-bg/20 p-2 text-[11.5px] text-dim" onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), close())} data-clone>
-		<input class={field} placeholder={t.clone_url()} aria-label={t.clone_url()} bind:value={input} {@attach (el) => (el.focus(), el.scrollIntoView({ block: 'nearest' }))} data-clone-url />
+		<div class="flex items-center gap-1">
+			<input class={field} placeholder={t.clone_url()} aria-label={t.clone_url()} bind:value={input} {@attach (el) => (el.focus(), el.scrollIntoView({ block: 'nearest' }))} data-clone-url />
+			<button type="button" class="flex size-5 flex-none cursor-pointer items-center justify-center rounded-md text-dim transition-colors hover:bg-hover-2 hover:text-foreground" title={t.close_esc()} aria-label={t.close_esc()} onclick={close} data-clone-close><X class="size-3.5" /></button>
+		</div>
 		{#if repo}
 			<label class="flex items-center gap-1.5"><span class="w-9 flex-none">{t.clone_into()}</span><input class={field} value={target} oninput={(e) => (dest = e.currentTarget.value)} data-clone-dest /></label>
 			<label class="flex items-center gap-1.5"><span class="w-9 flex-none">/</span><input class={field} aria-label={t.clone_name()} value={folder} oninput={(e) => (name = e.currentTarget.value)} data-clone-name /></label>
