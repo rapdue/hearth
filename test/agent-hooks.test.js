@@ -49,3 +49,16 @@ test('a file that is not JSON is left alone', () => {
   assert.notEqual(r.claude, 'on');
   assert.equal(fs.readFileSync(file, 'utf8'), '{ // comment');
 });
+
+test('a CLI started by the busy one does not take over its tab', () => {
+  const { createPtySessions } = require('../pty-sessions');
+  const spawn = () => ({ onData() {}, onExit() {}, write() {}, resize() {}, kill() {} });
+  const sessions = createPtySessions({ spawn });
+  const got = [];
+  sessions.attach({ id: 't', shell: 'pwsh', cols: 80, rows: 24 }, { init() {}, data() {}, exit() {}, state: (state, _replay, cli) => got.push(cli + ':' + state) });
+  sessions.setState('t', 'working', 'claude');
+  assert.equal(sessions.setState('t', 'done', 'codex'), false);
+  sessions.setState('t', 'done', 'claude');
+  sessions.setState('t', 'working', 'codex');
+  assert.deepEqual(got, ['claude:working', 'claude:done', 'codex:working']);
+});

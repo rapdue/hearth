@@ -787,7 +787,7 @@ async function agentState(req, res, url) {
   try { data = JSON.parse(body) || {}; } catch {}
   const tab = url.searchParams.get('tab') || '';
   const state = stateOf(url.searchParams.get('event'), data, agentStates.get(tab));
-  if (state && ptySessions.setState(tab, state)) agentStates.set(tab, state);
+  if (state && ptySessions.setState(tab, state, url.searchParams.get('cli') || '')) agentStates.set(tab, state);
   send(res, 200, {});
 }
 function syncAgentHooks() {
@@ -816,7 +816,7 @@ wss.on('connection', (ws, req) => {
     resize: m => send({ type: 'resize', ...m }),
     data: data => send({ type: 'data', data }),
     exit: code => send({ type: 'exit', code }),
-    state: (state, replay) => send({ type: 'state', state, replay }),
+    state: (state, replay, cli) => send({ type: 'state', state, replay, cli }),
   });
 
   ws.on('message', raw => {

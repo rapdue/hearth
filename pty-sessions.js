@@ -145,7 +145,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       listener.init({ cols: sess.cols, rows: sess.rows, fresh: false });
       if (sess.buf) listener.data(sess.buf);
       sess.listeners.add(listener);
-      if (sess.state && listener.state) listener.state(sess.state, true);
+      if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (resizeIfValid(sess, cols, rows)) announceSize(sess, null);
     }
     const s = sess;
@@ -160,11 +160,14 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
   }
 
   // State an AI CLI reported through its hooks. false: no such session.
-  function setState(id, state) {
+  function setState(id, state, cli = '') {
     const s = id && sessions.get(id);
     if (!s) return false;
+    // A CLI started by the one that is busy here (e.g. as its tool) inherits the tab: not its state.
+    if (cli && s.cli && cli !== s.cli && (s.state === 'working' || s.state === 'waiting')) return false;
+    s.cli = state === 'end' ? '' : cli;
     s.state = state === 'end' ? '' : state;
-    for (const l of s.listeners) if (l.state) l.state(state, false);
+    for (const l of s.listeners) if (l.state) l.state(state, false, cli);
     return true;
   }
 

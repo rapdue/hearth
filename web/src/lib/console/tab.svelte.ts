@@ -86,7 +86,8 @@ export class Tab {
 		this.shell = m.shell;
 		this.title = m.title;
 		this.customTitle = !!m.customTitle;
-		this.kind = m.kind || (isAgent(m.shell) ? m.shell : '');
+		// A tab opened as an AI CLI is that CLI, whatever its output or title mention.
+		this.kind = isAgent(m.shell) ? m.shell : m.kind || '';
 		this.unread = !!m.unread;
 		this.doneAt = m.doneAt || 0;
 		this.resume = m.resume || '';
@@ -172,10 +173,11 @@ export class Tab {
 			} else this.#host.paste(this);
 		});
 		term.onTitleChange((title) => {
-			if (!this.#live) return;
-			const k = detectInTitle(title);
-			if (k) this.#setKind(k);
-			else if (this.kind && !isAgent(this.shell) && isShellTitle(title)) this.#setKind('');
+			// CLIs put their current topic in the title, which may name another CLI: only a shell
+			// without a known one is detected this way.
+			if (!this.#live || isAgent(this.shell)) return;
+			if (!this.kind) this.#setKind(detectInTitle(title));
+			else if (isShellTitle(title)) this.#setKind('');
 		});
 		term.onBell(() => this.#signal(t.notify_signal()));
 		term.parser.registerOscHandler(9, (d) => {
@@ -278,7 +280,7 @@ export class Tab {
 		this.#host.fetchInfo(this.cwd);
 	}
 
-	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean }) {
+	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string }) {
 		const fits = (m.cols || 0) > 20 && (m.rows || 0) > 5;
 		if (m.type === 'resize') {
 			if (fits)
@@ -303,6 +305,8 @@ export class Tab {
 				}
 			}
 		} else if (m.type === 'state') {
+			// The hook names its CLI: nothing to guess.
+			if (isAgent(m.cli)) this.#setKind(m.cli);
 			this.#onState(m.state || '', !!m.replay);
 		} else if (m.type === 'data') {
 			const data = m.data || '';
