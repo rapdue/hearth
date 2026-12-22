@@ -6,6 +6,7 @@ desktop app and the Docker image) contains code of these libraries:
 | Library | License |
 | --- | --- |
 | [xterm.js](https://github.com/xtermjs/xterm.js) (`@xterm/xterm`, `@xterm/addon-fit`) | MIT |
+| [Cascadia Code](https://github.com/microsoft/cascadia-code) (Cascadia Mono NF, terminal font; license in `web/src/lib/console/fonts/LICENSE`) | OFL-1.1 |
 | [highlight.js](https://github.com/highlightjs/highlight.js) | BSD-3-Clause |
 | [Svelte](https://github.com/sveltejs/svelte), [SvelteKit](https://github.com/sveltejs/kit) | MIT |
 | [bits-ui](https://github.com/huntabyte/bits-ui) | MIT |

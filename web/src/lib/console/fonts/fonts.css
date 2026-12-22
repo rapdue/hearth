@@ -1,0 +1,15 @@
+/* The terminal's font, shipped with Hearth so that every PC shows the same: Cascadia Mono NF 2407.24
+   (OFL, see LICENSE) has the Nerd Font and Powerline symbols that prompts like oh-my-posh use. */
+@font-face {
+	font-family: 'Hearth Mono';
+	src: url('./CascadiaMonoNF.woff2') format('woff2');
+	font-weight: 200 700;
+	font-style: normal;
+}
+
+@font-face {
+	font-family: 'Hearth Mono';
+	src: url('./CascadiaMonoNFItalic.woff2') format('woff2');
+	font-weight: 200 700;
+	font-style: italic;
+}

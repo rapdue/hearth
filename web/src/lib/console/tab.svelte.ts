@@ -5,6 +5,7 @@
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import './fonts/fonts.css';
 import { agentOfCommand, detectInOutput, detectInTitle, isAgent, isShellTitle } from '#lib/agents.js';
 import { t } from '#lib/i18n.svelte.js';
 import { settings } from '#lib/settings.svelte.js';
@@ -47,6 +48,9 @@ const linkHandler = {
 const ANSI = /\x1b\[[0-9;?]*[a-zA-Z]/g;
 const ANSI_OSC = /\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g;
 const PROMPT = /(?:^|\r|\n)(?:PS )?[A-Z]:\\[^\r\n>]*>\s*$/;
+
+// The fallbacks only matter if the shipped font fails to load.
+const FONT = '"Hearth Mono", "Cascadia Mono", Consolas, "Courier New", monospace';
 
 export class Tab {
 	readonly id: string;
@@ -104,15 +108,28 @@ export class Tab {
 		this.term = new Terminal({
 			linkHandler,
 			cursorBlink: true,
-			fontFamily: '"Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace',
+			fontFamily: FONT,
 			fontSize: 13,
-			lineHeight: 1.25,
+			// More than 1 leaves gaps in Powerline segments and box drawings.
+			lineHeight: 1,
 			theme: THEMES[resolveTheme(settings.get('theme'))].xterm
 		});
 		this.fit = new FitAddon();
 		this.term.loadAddon(this.fit);
 		this.term.open(this.el);
+		this.#measureWithFont();
 		this.#wire();
+	}
+
+	// xterm measures its cells when it opens, maybe before the font has arrived: measure again then.
+	async #measureWithFont() {
+		if (document.fonts.check('13px "Hearth Mono"')) return;
+		await document.fonts.load('13px "Hearth Mono"').catch(() => {});
+		if (this.#disposed) return;
+		// Only a changed value makes xterm measure.
+		this.term.options.fontFamily = 'monospace';
+		this.term.options.fontFamily = FONT;
+		if (this.#host.isActive(this)) this.fitNow();
 	}
 
 	get meta(): TabMeta {
