@@ -41,12 +41,12 @@
 </script>
 
 {#if !open}
-	<button class="flex flex-none cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-2 px-2.5 py-2 text-xs text-dim transition-colors hover:border-link-border hover:bg-link-bg/40 hover:text-link" onclick={() => (open = true)} data-clone-open>
+	<button class="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-2 px-2.5 py-2 text-xs text-dim transition-colors hover:border-link-border hover:bg-link-bg/40 hover:text-link" onclick={() => (open = true)} data-clone-open>
 		<Plus class="size-3.5" />{t.clone_add()}
 	</button>
 {:else}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-	<form class="flex flex-none flex-col gap-1.5 rounded-xl border border-dashed border-link-border bg-link-bg/20 p-2 text-[11.5px] text-dim" onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), close())} data-clone>
+	<form class="flex basis-full flex-col gap-1.5 rounded-xl border border-dashed border-link-border bg-link-bg/20 p-2 text-[11.5px] text-dim" onsubmit={submit} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), close())} data-clone>
 		<div class="flex items-center gap-1">
 			<input class={field} placeholder={t.clone_url()} aria-label={t.clone_url()} bind:value={input} {@attach (el) => (el.focus(), el.scrollIntoView({ block: 'nearest' }))} data-clone-url />
 			<button type="button" class="flex size-5 flex-none cursor-pointer items-center justify-center rounded-md text-dim transition-colors hover:bg-hover-2 hover:text-foreground" title={t.close_esc()} aria-label={t.close_esc()} onclick={close} data-clone-close><X class="size-3.5" /></button>

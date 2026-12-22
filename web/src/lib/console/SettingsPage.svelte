@@ -141,6 +141,10 @@
 						<option value="done">{t.sort_done()}</option>
 					</select>
 				</div>
+				<div class={row}>
+					<span class={lab}>{t.clone_show()}<span class={desc}>{t.clone_show_desc()}</span></span>
+					<Switch checked={settings.get('cloneCard') !== '0'} onCheckedChange={(on) => settings.set('cloneCard', on ? '1' : '0')} data-set="cloneCard" />
+				</div>
 				{#if settings.inElectron}
 					<div class="{row} flex-col !items-stretch">
 						<span class={lab}>{t.closing_window()}<span class={desc}>{t.closing_window_desc()}</span></span>

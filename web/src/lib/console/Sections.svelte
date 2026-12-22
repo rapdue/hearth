@@ -4,6 +4,8 @@
 	import { con, type Group } from './store.svelte.js';
 	import SectionGroup from './SectionGroup.svelte';
 	import CloneCard from './CloneCard.svelte';
+	import AddSectionCard from './AddSectionCard.svelte';
+	import { settings } from '#lib/settings.svelte.js';
 
 	let { groups, query = $bindable() }: { groups: Group[]; query: string } = $props();
 
@@ -29,5 +31,8 @@
 	{:else}
 		{#if !hint}<div class="p-4 text-center text-[12.5px] text-dim-2">{t.no_tabs()}</div>{/if}
 	{/each}
-	<CloneCard />
+	<div class="flex flex-none flex-wrap gap-2">
+		<AddSectionCard />
+		{#if settings.get('cloneCard') !== '0'}<CloneCard />{/if}
+	</div>
 </div>

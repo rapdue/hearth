@@ -182,5 +182,5 @@ export const THEMES: Record<ThemeId, ThemeDef> = {
 };
 
 export function resolveTheme(id: string | null | undefined): ThemeId {
-	return id && (THEME_IDS as readonly string[]).includes(id) ? (id as ThemeId) : 'slate';
+	return id && (THEME_IDS as readonly string[]).includes(id) ? (id as ThemeId) : 'nord';
 }

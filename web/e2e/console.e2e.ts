@@ -165,3 +165,25 @@ test('git clone from the card below the sections; the folder is remembered per p
 	await page.locator('[data-clone-close]').click();
 	await expect(page.locator('[data-clone]')).toBeHidden();
 });
+
+test('+ Section picks a folder; the git clone button can be hidden in the settings', async ({ page }) => {
+	const dir = tempDir('pick');
+	await page.goto('/');
+	await page.locator('[data-pick-open]').click();
+	await page.locator('[data-pick-path]').fill(dir);
+	await page.locator('[data-pick-path]').press('Enter');
+	await expect(page.locator('[data-pick]')).toContainText('(empty)');
+	await page.locator('[data-pick-go]').click();
+	await expect(page.locator('[data-pick]')).toBeHidden();
+	await expect(page.locator('.grp')).toHaveCount(2);
+
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'nord');
+	await page.goto('/settings');
+	await page.locator('[data-set=cloneCard]').click();
+	await page.keyboard.press('Escape');
+	await page.goto('/');
+	await expect(page.locator('[data-pick-open]')).toBeVisible();
+	await expect(page.locator('[data-clone-open]')).toBeHidden();
+	await page.goto('/settings');
+	await page.locator('[data-set=cloneCard]').click();
+});
