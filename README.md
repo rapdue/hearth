@@ -3,7 +3,7 @@
 Run many terminals and AI coding CLIs side by side, grouped by project, with a git view next to them.
 Use it in the browser or as a desktop app.
 
-![Hearth: terminals grouped by project, the new-console menu, the git view and the file view](docs/hearth.gif)
+![Hearth: terminals grouped by project, the new-console menu, the git view, the folders view and the file view](docs/hearth.gif)
 
 Hearth is for people who keep several AI agents and shells busy in several repositories at once.
 Every folder gets a section in the sidebar; every console in it keeps running when you close the
