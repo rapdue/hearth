@@ -135,6 +135,7 @@ const api = {
     try { return await setBrowserAccess(!!p.on, p.port); }
     catch (e) { return { error: e.code === 'EADDRINUSE' ? `Port ${p.port} is already in use` : e.message, ...browserState() }; }
   },
+  savetabs(p) { return getStore().saveTabs(p); },
   aitime(q) { const s = getStore(), days = Number(q.days) || 30; return { today: s.addTime(), hist: s.timeHistory(days), sections: s.sectionTime(days) }; },
   addtime(p) { return p.reset ? getStore().resetDay() : getStore().addTime({ ticks: p.ticks }); },
   // Every entry of one folder (folders first), for the file view of a section.
@@ -740,7 +741,7 @@ const handler = async (req, res) => {
     const name = url.pathname.slice(5);
     const fn = api[name];
     if (!fn) return send(res, 404, { error: 'not found' });
-    const mutating = name === 'stage' || name === 'unstage' || name === 'commit' || name === 'gitop' || name === 'cd' || name === 'killpty' || name === 'pasteimg' || name === 'savesettings' || name === 'addtime' || name === 'reveal' || name === 'openeditor' || name === 'browseraccess' || name === 'appupdateact' || name === 'clonedir';
+    const mutating = name === 'stage' || name === 'unstage' || name === 'commit' || name === 'gitop' || name === 'cd' || name === 'killpty' || name === 'pasteimg' || name === 'savesettings' || name === 'savetabs' || name === 'addtime' || name === 'reveal' || name === 'openeditor' || name === 'browseraccess' || name === 'appupdateact' || name === 'clonedir';
     if (mutating && (req.method !== 'POST' || req.headers['x-gv'] !== '1')) return send(res, 403, { error: 'forbidden' });
     try {
       let params = Object.fromEntries(url.searchParams);
@@ -816,6 +817,7 @@ wss.on('connection', (ws, req) => {
     resume: u.searchParams.get('resume') || '',
     restart: u.searchParams.get('restart') === '1',
     yolo: u.searchParams.get('yolo') === '1',
+    bg: u.searchParams.get('bg') === '1',
     cols: Math.max(20, Math.min(300, +(u.searchParams.get('cols') || 100))),
     rows: Math.max(5, Math.min(120, +(u.searchParams.get('rows') || 30))),
   }, {

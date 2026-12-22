@@ -82,3 +82,16 @@ test('AI CLI running time per section: per folder and day, same second of one ta
   assert.deepEqual(s.sectionTime(30, now), {});
   s.close();
 });
+
+test('saveTabs merges the changes of several windows', () => {
+  const s = openStore(':memory:'), key = 'consoleTabs@x';
+  const tabs = () => JSON.parse(s.getSettings().settings[key]);
+  s.saveTabs({ key, add: [{ id: 'a', title: '1' }] });
+  s.saveTabs({ key, add: [{ id: 'b', title: '2' }] });
+  assert.deepEqual(tabs().map(t => t.id), ['a', 'b']);
+  s.saveTabs({ key, remove: ['a'] });
+  // A window that has not heard of the close yet does not bring the tab back.
+  s.saveTabs({ key, update: [{ id: 'a', title: 'x' }, { id: 'b', title: 'new' }] });
+  assert.deepEqual(tabs(), [{ id: 'b', title: 'new' }]);
+  assert.ok(s.saveTabs({ key: 'theme', add: [{ id: 'a' }] }).error);
+});

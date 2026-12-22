@@ -1,11 +1,13 @@
 <script lang="ts">
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { t } from '#lib/i18n.svelte.js';
 	import { ALL, con } from './store.svelte.js';
 	import InlineEdit from './InlineEdit.svelte';
+	import { canDetach, openPageWindow } from './windows.svelte.js';
 
 	// Pages of the sidebar (e.g. work, private): each shows its own sections; All shows every page. Click to open, double-
 	// click to rename, drop a section on a page to move it there. A dot shows a page with a running
@@ -55,6 +57,7 @@
 </div>
 
 {#snippet chip(id: string, name: string)}
+	{const away = $derived(con.detached.includes(id))}
 	<div
 		class="group relative flex h-[26px] max-w-[140px] flex-none cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-[11.5px] font-medium transition-colors select-none
 			{id === con.page ? 'border-transparent bg-sel text-foreground' : 'border-transparent bg-transparent text-dim hover:bg-hover hover:text-foreground'}
@@ -62,8 +65,8 @@
 		role="tab"
 		tabindex="-1"
 		aria-selected={id === con.page}
-		title={id === ALL ? t.page_all_tip() : con.drag.key ? t.page_drop() : name}
-		onclick={() => (con.page = id)}
+		title={id === ALL ? t.page_all_tip() : con.drag.key ? t.page_drop() : away ? t.page_detached() : name}
+		onclick={() => (away ? openPageWindow(id) : (con.page = id))}
 		ondblclick={() => id !== ALL && (renaming = id)}
 		onkeydown={() => {}}
 		ondragover={(e) => {
@@ -87,6 +90,15 @@
 			<InlineEdit value={name} onsave={(v) => con.renamePage(id, v)} ondone={() => (renaming = '')} />
 		{:else}
 			<span class="truncate">{name}</span>
+			{#if away}<ExternalLink class="size-3 flex-none" />{/if}
+			{#if id !== ALL && canDetach && !away}
+				<button
+					class="-mr-1 hidden size-4 flex-none items-center justify-center rounded-sm text-dim transition-colors group-hover:flex hover:bg-hover-2 hover:text-foreground"
+					title={t.page_detach()}
+					onclick={(e) => (e.stopPropagation(), con.detach(id))}
+					data-page-detach><ExternalLink class="size-3" /></button
+				>
+			{/if}
 			{#if id !== ALL && con.pages.length > 1}
 				<button
 					class="-mr-1 hidden size-4 flex-none items-center justify-center rounded-sm text-dim transition-colors group-hover:flex hover:bg-hover-2 hover:text-foreground"

@@ -39,6 +39,10 @@ class Settings {
 	#map: Record<string, string> = {};
 	#last: Record<string, string | null> = {};
 	#pulling = false;
+	/** Tab changes sent one after the other; gen counts them, busy those still out. */
+	#tabSave: Promise<unknown> = Promise.resolve();
+	#tabGen = 0;
+	#tabBusy = 0;
 	#started = false;
 
 	get keys() {
@@ -140,6 +144,7 @@ class Settings {
 		const set: Record<string, string | null> = {};
 		let n = 0;
 		for (const k of this.keys) {
+			if (k === 'consoleTabs') continue; // sent as changes, see saveTabs
 			const v = this.values[k] ?? null;
 			if (v !== this.#last[k]) {
 				set[this.#map[k]] = v;
@@ -150,6 +155,22 @@ class Settings {
 		if (n) await post('savesettings', { set }, { keepalive }).catch(() => {});
 	}
 
+	/** Saves this window's changes to the open tabs; the server merges them with other windows'. */
+	saveTabs(change: { add: { id: string }[]; update: { id: string }[]; remove: string[] }) {
+		const byId = new Map(this.json<{ id: string }[]>('consoleTabs', []).map((t) => [t.id, t]));
+		for (const t of [...change.add, ...change.update]) byId.set(t.id, t);
+		for (const id of change.remove) byId.delete(id);
+		this.set('consoleTabs', JSON.stringify([...byId.values()]));
+		const key = this.#map.consoleTabs;
+		if (!key) return; // no store on the server
+		this.#tabGen++;
+		this.#tabBusy++;
+		this.#tabSave = this.#tabSave
+			.then(() => post('savetabs', { key, ...change }, { keepalive: true }))
+			.catch(() => {})
+			.finally(() => this.#tabBusy--);
+	}
+
 	/** Changes from other windows: applied to keys this window has not changed since it asked. */
 	async #pull() {
 		if (this.#pulling) return;
@@ -158,6 +179,8 @@ class Settings {
 			// Send own changes first, so the answer already has them.
 			await this.flush(false);
 			const asked = { ...this.#last };
+			// -1: a tab change is still on its way, the answer may not have it.
+			const tabGen = this.#tabBusy ? -1 : this.#tabGen;
 			let s: SettingsReply;
 			try {
 				s = await get<SettingsReply>('settings');
@@ -168,6 +191,11 @@ class Settings {
 			if (s.env) this.env = { ...this.env, ...s.env, browser: s.env.browser ?? this.env.browser };
 			for (const k of this.keys) {
 				const v = s.settings[this.#map[k]] ?? null;
+				if (k === 'consoleTabs') {
+					// An answer from before this window's last tab change is older than what it has.
+					if (tabGen === this.#tabGen && v !== this.values[k]) this.#apply(k, v);
+					continue;
+				}
 				// Changed here while the request was out (sent or not yet): the answer is older.
 				if (v === this.#last[k] || this.#last[k] !== asked[k] || (this.values[k] ?? null) !== this.#last[k]) continue;
 				this.#apply(k, v);

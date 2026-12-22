@@ -33,6 +33,7 @@
 	import SettingsPage from './SettingsPage.svelte';
 	import FilesView from './FilesView.svelte';
 	import PageBar from './PageBar.svelte';
+	import { solo } from './windows.svelte.js';
 
 	// The console: sidebar (sections and tabs, or a page: folders, history, settings) and the main
 	// area (terminal, git view or file view). The sidebar page is the path, the git view ?git=<repo>.
@@ -44,7 +45,19 @@
 	let query = $state('');
 	let logoOpen = $state(false);
 
-	const route = (p: SidePage, git: string) => '/' + p + (git ? '?git=' + encodeURIComponent(git) : '');
+	const route = (p: SidePage, git: string) => {
+		const q = new URLSearchParams();
+		if (solo) q.set('page', solo); // a page window stays one, also after a reload
+		if (git) q.set('git', git);
+		return '/' + p + (q.size ? '?' + q : '');
+	};
+	const soloName = $derived(con.pages.find((p) => p.id === solo)?.name);
+
+	// Tabs other windows opened, changed or closed.
+	$effect(() => {
+		void settings.get('consoleTabs');
+		untrack(() => con.syncTabs());
+	});
 	const go = (p: SidePage, git: string) => {
 		const u = route(p, git);
 		if (u !== page.url.pathname + page.url.search) goto(u, { reset: false });
@@ -204,7 +217,7 @@
 
 <svelte:window onfocus={onFocus} onkeydowncapture={onKey} />
 <svelte:document onpastecapture={onPaste} />
-<svelte:head><title>Hearth</title></svelte:head>
+<svelte:head><title>{soloName ? soloName + ' – Hearth' : 'Hearth'}</title></svelte:head>
 
 <div class="flex h-full {dragging ? 'cursor-col-resize select-none' : ''}">
 	<aside class="flex w-[270px] min-w-[190px] flex-none flex-col border-r border-line bg-panel" style:width={sideW || undefined} data-side>
@@ -213,7 +226,7 @@
 				<img src="/favicon.svg" alt="" class="size-[18px] drop-shadow-[0_0_6px_rgba(249,115,22,0.35)] transition-transform group-hover:scale-105" />Hearth{#if settings.env.version}<span class="rounded bg-field px-1 py-px font-mono text-[10px] font-normal text-dim-2">v{settings.env.version}</span>{/if}
 			</button>
 			<button class="{tib} {sidePage === 'folders' ? tibOn : ''}" title={t.folders()} onclick={() => toggle('folders')} data-nav="folders"><FolderIcon class="size-4" /></button>
-			<a class={tib} href="/analytics" title={t.analytics_tip()} data-nav="analytics"><ChartBar class="size-4" /></a>
+			{#if !solo}<a class={tib} href="/analytics" title={t.analytics_tip()} data-nav="analytics"><ChartBar class="size-4" /></a>{/if}
 			<button class="{tib} {sidePage === 'history' ? tibOn : ''}" title={t.history_tip()} onclick={() => toggle('history')} data-nav="history"><History class="size-4" /></button>
 			<button class="{tib} {con.notifyOn ? tibOn : ''}" title={con.notifyOn ? t.notify_on() : t.notify_off()} onclick={() => con.toggleNotify()} data-nav="notify">
 				{#if con.notifyOn}<Bell class="size-4" />{:else}<BellOff class="size-4" />{/if}
@@ -267,7 +280,11 @@
 				</button>
 				<button class="flex size-8 flex-none items-center justify-center rounded-md bg-blue text-white transition-colors hover:bg-blue-hover" title={t.new_console_tip()} aria-label={t.new_console_tip()} onclick={(e) => menu.toggle({ type: 'new', cwd: topDir(), anchor: e.currentTarget })} data-newb><Plus class="size-4" /></button>
 			</div>
-			<PageBar />
+			{#if solo}
+				<div class="flex-none truncate px-3 pb-2 text-[12px] font-semibold text-foreground" data-solo>{soloName}</div>
+			{:else}
+				<PageBar />
+			{/if}
 			<Sections {groups} bind:query />
 		{/if}
 		<UsageBox />

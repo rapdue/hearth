@@ -218,3 +218,13 @@ test('a shell that cannot be started is reported in the tab, pwsh falls back to 
   assert.doesNotThrow(() => s2.attach(opts({ shell: 'cmd' }), l2).write('x'));
   assert.match(JSON.stringify(l2.events || l2), /Could not start cmd\.exe/);
 });
+
+test('a watching window (bg) neither resizes the pty nor makes it draw again', () => {
+  const { pty, sessions } = setup();
+  sessions.attach(opts(), createListener());
+  const l = createListener();
+  sessions.attach(opts({ cols: 140, rows: 50, bg: true }), l);
+  sessions.attach(opts({ bg: true }), createListener()); // same size: still nothing
+  assert.deepEqual(pty.spawned[0].resizes, []);
+  assert.deepEqual(l.events[0], { type: 'init', cols: 100, rows: 30, fresh: false });
+});

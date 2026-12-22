@@ -116,7 +116,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
   // A session (one pty) can have several windows attached at once, e.g. the desktop app and a
   // browser on the same server: output and exit go to all of them. The pty has one size: the
   // window that sets a new size wins, and the others are told so their terminals match.
-  function attach({ id = '', cwd, shell, cols, rows, restart, resume = '', yolo = false }, listener) {
+  function attach({ id = '', cwd, shell, cols, rows, restart, resume = '', yolo = false, bg = false }, listener) {
     if (restart && id) kill(id);
     let sess = id && sessions.get(id);
     if (!sess) {
@@ -159,8 +159,12 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       sess.listeners.add(listener);
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (sess.moved && listener.folder) listener.folder(sess.moved);
-      if (resizeIfValid(sess, cols, rows)) announceSize(sess, null);
-      else repaint(sess);
+      // bg: a window that only watches this tab (its page is open in another window). It neither
+      // sets the size nor makes the program draw again: it connects anew once it shows the tab.
+      if (!bg) {
+        if (resizeIfValid(sess, cols, rows)) announceSize(sess, null);
+        else repaint(sess);
+      }
     }
     const s = sess;
     return {

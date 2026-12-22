@@ -214,6 +214,8 @@
 	"updates_available": "Updates für {count} AI CLIs in den Einstellungen",
 	"update_to": "Update auf {version}",
 	"installed_version": "Installiert: {version}",
+	"page_detach": "In eigenem Fenster öffnen",
+	"page_detached": "In eigenem Fenster offen: Klick zeigt es",
 	"page_add_short": "Seite",
 	"version": "Version",
 	"hearth_update_available": "Hearth {version} ist verfügbar",

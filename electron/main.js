@@ -25,6 +25,7 @@ let BROWSER_URL = '';  // set while browser access is open (or the external serv
 let BROWSER_PORT = 4455;
 let hearth = null;     // the in-process server module
 let win = null;
+const pageWins = new Map(); // page id -> its own window
 let tray = null;
 let quitting = false;
 let asking = false;
@@ -117,16 +118,7 @@ function createWindow() {
   win.once('ready-to-show', () => { win.show(); win.focus(); });
   win.loadURL(URL);
 
-  // Own pages stay in the app; everything else (docs, install pages) opens in the default browser.
-  const own = u => u.startsWith(URL.slice(0, -1));
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (own(url)) { win.loadURL(url); return { action: 'deny' }; }
-    if (/^https?:/.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', (e, url) => {
-    if (!own(url)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); }
-  });
+  wireLinks(win);
 
   // Closing the window: setting appClose (Settings → Closing the window). 'ask' (default) asks,
   // with "Auswahl merken"; 'quit' quits Hearth, with its own server that ends the consoles too
@@ -145,6 +137,41 @@ function createWindow() {
     }, () => { asking = false; });
   });
   win.on('closed', () => { win = null; updateTray(); });
+}
+
+// Own pages stay in the app; everything else (docs, install pages) opens in the default browser.
+function wireLinks(w) {
+  const own = u => u.startsWith(URL.slice(0, -1));
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (own(url)) {
+      const page = new globalThis.URL(url).searchParams.get('page');
+      if (page) openPage(page, url); else w.loadURL(url);
+    } else if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e, url) => {
+    if (!own(url)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); }
+  });
+}
+
+// A sidebar page in a window of its own (one per page). Closing it gives the page back to the
+// main window; the consoles keep running.
+function openPage(page, url) {
+  const open = pageWins.get(page);
+  if (open) {
+    if (open.isMinimized()) open.restore();
+    open.focus();
+    return;
+  }
+  const w = new BrowserWindow({
+    width: 1100, height: 750, minWidth: 700, minHeight: 400,
+    title: 'Hearth', icon: ICON, backgroundColor: '#1e1e1e',
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  pageWins.set(page, w);
+  w.on('closed', () => pageWins.delete(page));
+  wireLinks(w);
+  w.loadURL(url);
 }
 
 const api = (name, body) => fetch(URL + 'api/' + name, {

@@ -16,6 +16,8 @@ export type TabStatus = 'conn' | 'on' | 'off' | 'err';
 /** What the tab needs from the console around it. */
 export interface TabHost {
 	isActive(tab: Tab): boolean;
+	/** false: the tab's page is shown in another window, which decides the pty's size. */
+	owns(tab: Tab): boolean;
 	/** Size of the active terminal, for a tab connecting in the background. */
 	activeSize(): { cols: number; rows: number } | null;
 	saveMeta(): void;
@@ -92,6 +94,8 @@ export class Tab {
 	readonly fit: FitAddon;
 	ws: WebSocket | null = null;
 	pendingInput = '';
+	/** Connected while another window shows this tab: the pty kept its size and drew nothing anew. */
+	watching = false;
 	#host: TabHost;
 	#autoResume: string;
 	#live = false;
@@ -157,6 +161,17 @@ export class Tab {
 
 	get meta(): TabMeta {
 		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, moved: this.moved, yolo: this.yolo };
+	}
+
+	/** Takes over what another window saved about this tab. */
+	apply(m: TabMeta) {
+		this.title = m.title;
+		this.moved = m.moved || '';
+		this.customTitle = !!m.customTitle;
+		this.kind = isAgent(this.shell) ? this.shell : m.kind || '';
+		this.unread = !!m.unread;
+		this.doneAt = m.doneAt || 0;
+		this.resume = m.resume || '';
 	}
 
 	#setKind(k: string) {
@@ -306,6 +321,8 @@ export class Tab {
 		// Only for the CLI the tab was opened as, not one typed into it later.
 		if (this.yolo && sh === this.shell) q.set('yolo', '1');
 		if (restart) q.set('restart', '1');
+		this.watching = !this.#host.owns(this);
+		if (this.watching) q.set('bg', '1');
 		const ws = new WebSocket(`${proto}//${location.host}/ws/pty?${q}`);
 		this.ws = ws;
 		ws.onopen = () => {

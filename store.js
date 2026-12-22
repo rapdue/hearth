@@ -79,6 +79,24 @@ function openStore(file = path.join(dataDir(), 'hearth.db')) {
       return this.getSettings();
     },
 
+    // Changes one window made to the list of open tabs (key holds it as JSON). Merged here, so
+    // windows working at the same time do not overwrite each other's tabs. add: new tabs;
+    // update: changed ones, ignored when another window has closed them; remove: ids.
+    saveTabs({ key = '', add = [], update = [], remove = [] } = {}) {
+      if (!/^consoleTabs(@|$)/.test(key) || key.length > MAX_KEY) return { error: 'bad key' };
+      return tx(() => {
+        let list = [];
+        try { list = JSON.parse(settings()[key] || '[]'); } catch {}
+        const byId = new Map(list.map(t => [t.id, t]));
+        for (const t of add) if (t && t.id) byId.set(t.id, t);
+        for (const t of update) if (t && byId.has(t.id)) byId.set(t.id, t);
+        for (const id of remove) byId.delete(id);
+        const value = JSON.stringify([...byId.values()]);
+        if (valid(key, value)) q.put.run(key, value);
+        return { value };
+      });
+    },
+
     // ticks: {tabId: {kind, secs: [epoch seconds the tab was working]}}. A second already counted
     // for that tab (another window showing the same session) is not counted again.
     // Days are local calendar days of the server. Returns today's totals.

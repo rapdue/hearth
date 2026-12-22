@@ -9,6 +9,7 @@ import { colorOf, type StoredLabels } from '#lib/labels.js';
 import { settings } from '#lib/settings.svelte.js';
 import { baseName } from '#lib/format.js';
 import { Tab, type TabHost, type TabMeta } from './tab.svelte.js';
+import { claimPage, openPageWindow, solo, takenPages } from './windows.svelte.js';
 
 export type Shell = { id: string; name: string; icon: string };
 /** An AI CLI and how to install it; main: one of the five Hearth opens tabs for;
@@ -62,7 +63,12 @@ class ConsoleStore implements TabHost {
 	/** Navigation, provided by the page: sidebar page and git repo go into the URL. */
 	nav: { git: (repo: string) => void } = { git: () => {} };
 
+	/** Pages shown in a window of their own, as far as this (main) window cares. */
+	detached = $state<string[]>([]);
+
 	#wrap: HTMLElement | null = null;
+	/** The tabs as this window last saved or received them (id -> meta as JSON). */
+	#synced = new Map<string, string>();
 	#intervals: ReturnType<typeof setInterval>[] = [];
 	#aiPend: Record<string, { kind: string; dir: string; secs: number[] }> = {};
 	#aiStore = true;
@@ -101,14 +107,28 @@ class ConsoleStore implements TabHost {
 		return settings.json('consoleSecPage', {});
 	}
 	#page = $state(localStorage.consolePage || '');
-	/** The page shown in this window (ALL: every page's sections). */
+	/** The page shown in this window (ALL: every page's sections). A page window has only its own. */
 	get page(): string {
-		const p = this.pages;
-		return this.#page === ALL || p.some((x) => x.id === this.#page) ? this.#page : p[0].id;
+		if (solo) return solo;
+		const p = this.pages, free = (id: string) => !this.detached.includes(id);
+		if (this.#page === ALL || p.some((x) => x.id === this.#page && free(x.id))) return this.#page;
+		return p.find((x) => free(x.id))?.id ?? ALL;
 	}
 	set page(id: string) {
+		if (solo) return;
 		this.#page = id;
 		localStorage.consolePage = id;
+	}
+	/** Whether this window shows the section (key): its page is not in another window. */
+	ownsKey(key: string) {
+		const p = this.pageOf(key);
+		return solo ? p === solo : !this.detached.includes(p);
+	}
+	owns = (tab: Tab) => this.ownsKey(this.pk(tab.dir));
+	/** Opens the page in its own window. */
+	async detach(id: string) {
+		await settings.flush(false); // the new window reads the pages from the server
+		openPageWindow(id);
 	}
 	/** Page of a section (key): sections without one are on the first page. */
 	pageOf(key: string) {
@@ -119,9 +139,10 @@ class ConsoleStore implements TabHost {
 		if (this.secPage[key] === page) return;
 		settings.setJson('consoleSecPage', { ...this.secPage, [key]: page });
 	}
-	/** A new section goes on the open page. */
+	/** A new section goes on the open page; a page window takes over what is opened in it. */
 	#placeNew(key: string) {
-		if (!this.secPage[key]) this.#assign(key, this.page === ALL ? this.pages[0].id : this.page);
+		if (solo) this.#assign(key, solo);
+		else if (!this.secPage[key]) this.#assign(key, this.page === ALL ? this.pages.find((p) => !this.detached.includes(p.id))?.id ?? this.pages[0].id : this.page);
 	}
 	addPage(name: string) {
 		const id = 'p' + Date.now().toString(36);
@@ -154,7 +175,7 @@ class ConsoleStore implements TabHost {
 	}
 	/** Shows the page left (-1) or right (+1) of the open one. */
 	stepPage(dir: -1 | 1) {
-		const p = [ALL, ...this.pages.map((x) => x.id)], i = p.indexOf(this.page);
+		const p = [ALL, ...this.pages.map((x) => x.id).filter((id) => !this.detached.includes(id))], i = p.indexOf(this.page);
 		this.page = p[(i + dir + p.length) % p.length];
 	}
 	/** Moves a section (key) to another page. */
@@ -190,7 +211,7 @@ class ConsoleStore implements TabHost {
 		return { pwsh: 'pwsh', powershell: 'PowerShell', cmd: 'cmd', bash: win ? 'Git Bash' : 'bash', wsl: 'WSL', shell: 'Shell', zsh: 'zsh', fish: 'fish', ...Object.fromEntries(AGENT_IDS.map((k) => [k, AGENTS[k].short])) };
 	}
 	colorOf = (key: string) => colorOf(this.labels, key);
-	baseDir = () => this.cur?.dir || settings.homeDir();
+	baseDir = () => this.cur?.dir || (solo && this.secs.find((s) => this.ownsKey(this.pk(s)))) || settings.homeDir();
 
 	// ---- lifecycle ----
 
@@ -205,22 +226,27 @@ class ConsoleStore implements TabHost {
 		} catch {
 			/* none */
 		}
-		for (const s of saved) this.addTab(s.cwd, s.shell, { ...s, restore: true });
-		const lastAct = localStorage.consoleAct;
+		this.#synced = new Map();
+		for (const s of saved) this.#synced.set(s.id, JSON.stringify(this.addTab(s.cwd, s.shell, { ...s, restore: true }).meta));
+		claimPage();
+		const lastAct = localStorage[this.#actKey];
 		if (cwdParam) {
 			const k = this.pk(cwdParam);
 			this.uncollapse(k);
 			const ex = this.tabs.find((t) => this.pk(t.dir) === k);
 			if (ex) this.selectTab(ex.id, true);
 			else this.addSection(cwdParam);
-		} else if (raw === null) this.selectTab(this.addTab(settings.homeDir(), this.defShell, { defer: true }).id, true);
-		else if (lastAct && this.tabs.some((t) => t.id === lastAct)) this.selectTab(lastAct, true);
-		else if (this.tabs.length) this.selectTab(this.tabs[0].id, true);
+		} else if (raw === null && !solo) this.selectTab(this.addTab(settings.homeDir(), this.defShell, { defer: true }).id, true);
+		else if (lastAct && this.tabs.some((t) => t.id === lastAct && this.owns(t))) this.selectTab(lastAct, true);
+		else this.#selectOwned();
 
-		requestAnimationFrame(() => {
-			this.cur?.fitNow();
-			for (const t of this.tabs) if (!t.ws) t.connect();
-		});
+		// Before connecting: which pages other windows show, so their ptys keep their size.
+		this.#checkWindows().finally(() =>
+			requestAnimationFrame(() => {
+				this.cur?.fitNow();
+				for (const t of this.tabs) if (!t.ws) t.connect();
+			})
+		);
 
 		get<{ today: { day: string; sec: Record<string, number> } }>('aitime', { days: 1 })
 			.then((j) => this.#applyAiTotals(j.today))
@@ -239,6 +265,7 @@ class ConsoleStore implements TabHost {
 		this.#intervals.push(
 			setInterval(() => this.flushAiTime(false), 10000),
 			setInterval(() => this.#tick(), 1000),
+			setInterval(() => this.#checkWindows(), 1000),
 			setInterval(() => this.fetchPodman(), 10000),
 			setInterval(() => this.fetchAllInfo(), 8000)
 		);
@@ -274,12 +301,79 @@ class ConsoleStore implements TabHost {
 		const c = this.cur;
 		return c ? { cols: c.term.cols, rows: c.term.rows } : null;
 	}
+	get #actKey() {
+		return solo ? 'consoleAct:' + solo : 'consoleAct';
+	}
 	saveMeta() {
-		settings.setJson('consoleTabs', this.tabs.map((t) => t.meta));
-		if (this.act) localStorage.consoleAct = this.act;
-		else localStorage.removeItem('consoleAct');
+		const add: TabMeta[] = [], update: TabMeta[] = [], remove: string[] = [];
+		const open = new Set<string>();
+		for (const t of this.tabs) {
+			const meta = t.meta, json = JSON.stringify(meta), was = this.#synced.get(t.id);
+			open.add(t.id);
+			if (was === json) continue;
+			(was === undefined ? add : update).push(meta);
+			this.#synced.set(t.id, json);
+		}
+		for (const id of this.#synced.keys())
+			if (!open.has(id)) {
+				remove.push(id);
+				this.#synced.delete(id);
+			}
+		if (add.length || update.length || remove.length) settings.saveTabs({ add, update, remove });
+		if (this.act) localStorage[this.#actKey] = this.act;
+		else localStorage.removeItem(this.#actKey);
+	}
+	/** Takes over tabs other windows have opened, changed or closed. */
+	syncTabs() {
+		if (!this.#wrap) return;
+		const list = settings.json<TabMeta[]>('consoleTabs', []);
+		const ids = new Set(list.map((m) => m.id));
+		for (const t of [...this.tabs])
+			if (!ids.has(t.id)) {
+				this.#synced.delete(t.id);
+				this.tabs.splice(this.tabs.indexOf(t), 1);
+				t.dispose();
+				if (this.act === t.id) this.act = null;
+			}
+		for (const m of list) {
+			const json = JSON.stringify(m);
+			if (this.#synced.get(m.id) === json) continue;
+			this.#synced.set(m.id, json);
+			const tab = this.tabs.find((t) => t.id === m.id);
+			if (tab) tab.apply(m);
+			else {
+				const added = new Tab(this, this.#wrap, m, false);
+				this.tabs.push(added);
+				added.connect();
+			}
+		}
+		if (!this.act) this.#selectOwned();
+	}
+	/** Selects a tab this window shows, or none. */
+	#selectOwned() {
+		const t = this.tabs.find((t) => this.owns(t) && (this.page === ALL || this.pageOf(this.pk(t.dir)) === this.page));
+		if (t) this.selectTab(t.id, true);
+		else {
+			this.act = null;
+			for (const t of this.tabs) t.el.classList.remove('act');
+		}
+	}
+	/** Follows page windows opening and closing. */
+	async #checkWindows() {
+		if (solo) {
+			// The page was deleted: nothing left to show here.
+			if (!this.pages.some((p) => p.id === solo)) window.close();
+		} else {
+			const taken = await takenPages();
+			if (taken.join() !== this.detached.join()) this.detached = taken;
+		}
+		// A tab came to this window (page closed, section moved): connect as the one showing it.
+		for (const t of this.tabs) if (t.ws && t.watching && this.owns(t)) t.connect();
+		// The open tab may have moved to another window (detached, or its section moved).
+		if (this.cur ? !this.owns(this.cur) : this.tabs.some((t) => this.owns(t) && this.pageOf(this.pk(t.dir)) === this.page)) this.#selectOwned();
 	}
 	notify(tab: Tab, msg: string) {
+		if (!this.owns(tab)) return; // the window showing it tells
 		if (tab.id !== this.act && !tab.unread) {
 			tab.unread = true;
 			tab.doneAt = Date.now();
@@ -311,7 +405,8 @@ class ConsoleStore implements TabHost {
 	 */
 	follow(tab: Tab, dir: string, create: boolean) {
 		const from = this.pk(tab.dir), k = this.pk(dir);
-		if (settings.get('autoMove') !== '1' || k === from) return;
+		// Every window hears of it; the one showing the tab moves it, the others get it through sync.
+		if (settings.get('autoMove') !== '1' || k === from || !this.owns(tab)) return;
 		if (!this.secs.some((s) => this.pk(s) === k)) {
 			if (!create) return;
 			const secs = [...this.secs], i = secs.findIndex((s) => this.pk(s) === from);
@@ -342,18 +437,24 @@ class ConsoleStore implements TabHost {
 		const tab = new Tab(this, this.#wrap, meta, !!o.restore);
 		const k = this.pk(tab.dir);
 		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, tab.dir];
-		this.#placeNew(k);
+		if (!o.restore) this.#placeNew(k); // restored tabs stay where they are
 		this.tabs.push(tab);
 		if (!o.restore && !o.defer) {
-			this.selectTab(tab.id);
 			tab.connect();
+			this.selectTab(tab.id);
 		}
-		this.saveMeta();
+		if (!o.restore) this.saveMeta();
 		return tab;
 	}
 
 	/** Shows a tab. `keepView`: leave the git or file view open (restoring tabs on load). */
 	selectTab(id: string, keepView = false) {
+		const other = this.tabs.find((t) => t.id === id);
+		if (other && !this.owns(other)) {
+			// Shown in another window: bring that one up (a page window cannot reach the main one).
+			if (!keepView && !solo) openPageWindow(this.pageOf(this.pk(other.dir)));
+			return;
+		}
 		if (!keepView) {
 			this.hideGit();
 			this.filesDir = '';
@@ -383,7 +484,9 @@ class ConsoleStore implements TabHost {
 		if (this.act === id) {
 			if (this.tabs.length) {
 				const g = this.gitRepo;
-				this.selectTab(this.tabs[Math.min(idx, this.tabs.length - 1)].id);
+				const next = [...this.tabs.slice(idx), ...this.tabs.slice(0, idx).reverse()].find(this.owns);
+				if (next) this.selectTab(next.id);
+				else this.act = null;
 				if (g) this.showGit(g);
 			} else this.act = null;
 		}
@@ -543,6 +646,7 @@ class ConsoleStore implements TabHost {
 		// naming each section's page.
 		const list = [...groups.values()].filter((g) => {
 			const p = this.pageOf(g.key);
+			if (!this.ownsKey(g.key)) return false;
 			if (page !== ALL) return p === page;
 			if (this.pages.length > 1) g.page = pageName[p];
 			return true;

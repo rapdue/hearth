@@ -25,7 +25,8 @@ browser tab, and comes back after a restart.
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.
 - **Sections and pages.** Colors, renaming, fixed / A–Z / last-finished order, collapse all; pages
-  such as work and private, plus an All page that shows and searches everything.
+  such as work and private, plus an All page that shows and searches everything. A page can also
+  open in its own window, e.g. one per screen; closing that window gives the page back.
 - **AI CLI updates.** The settings show the installed version of each AI CLI and update or install
   it in a new tab.
 - **Git view.** Graph of all branches, staging, commit, push/pull, diffs inline or side by side.
