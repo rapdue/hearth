@@ -22,10 +22,10 @@
 	]);
 	const color = $derived(m?.type === 'color' ? con.colorOf(m.key) : '');
 
-	function newTab(shell: string, resume = '') {
+	function newTab(shell: string, resume = '', yolo = false) {
 		const cwd = m?.type === 'new' ? m.cwd : '';
 		menu.close();
-		con.addTab(cwd, shell, { resume });
+		con.addTab(cwd, shell, { resume, yolo });
 	}
 	function setColor(c: string) {
 		if (m?.type === 'color') con.setColor(m.key, c);
@@ -48,6 +48,11 @@
 						{#if isAgent(s.id)}<AgentIcon kind={s.id} size={20} />{:else}<span class="inline-flex size-5 flex-none items-center justify-center font-mono text-[11px] font-bold text-link">{s.icon}</span>{/if}
 						<span>{s.name}</span>
 					</DropdownMenu.Item>
+					{#if s.id === 'copilot'}
+						<DropdownMenu.Item class={item} onSelect={() => newTab(s.id, '', true)} data-yolo={s.id}>
+							<AgentIcon kind={s.id} size={20} /><span>{s.name} (yolo)</span>
+						</DropdownMenu.Item>
+					{/if}
 				{/each}
 				{#if aiShells.length}
 					<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-line-2" />

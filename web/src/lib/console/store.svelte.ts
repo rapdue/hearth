@@ -338,7 +338,7 @@ class ConsoleStore implements TabHost {
 	addTab(cwd: string, shell = this.defShell, o: Partial<TabMeta> & { restore?: boolean; defer?: boolean; select?: boolean } = {}) {
 		if (!this.#wrap) throw new Error('console not started');
 		const dir = (cwd || this.baseDir()).trim();
-		const meta: TabMeta = { id: o.id || uid(), cwd: dir, shell, title: o.title || this.nextTabName(dir, shell), customTitle: o.customTitle, kind: o.kind, unread: o.unread, doneAt: o.doneAt, resume: o.resume, moved: o.moved };
+		const meta: TabMeta = { id: o.id || uid(), cwd: dir, shell, title: o.title || this.nextTabName(dir, shell), customTitle: o.customTitle, kind: o.kind, unread: o.unread, doneAt: o.doneAt, resume: o.resume, moved: o.moved, yolo: o.yolo };
 		const tab = new Tab(this, this.#wrap, meta, !!o.restore);
 		const k = this.pk(tab.dir);
 		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, tab.dir];

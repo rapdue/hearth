@@ -50,7 +50,7 @@
 		{#if renaming}
 			<InlineEdit value={tab.title} onsave={(v) => con.renameTab(tab.id, v)} ondone={() => (con.renaming = null)} />
 		{:else}
-			<div class="truncate text-[12.5px] font-medium {tab.working ? 'text-warn-text' : unr ? 'text-link' : 'text-foreground'}" data-title>{tab.title}</div>
+			<div class="truncate text-[12.5px] font-medium {tab.working ? 'text-warn-text' : unr ? 'text-link' : 'text-foreground'}" data-title>{tab.title}{#if tab.yolo}<span class="ml-1.5 rounded bg-warn/15 px-1 py-px font-mono text-[10px] font-normal text-warn" data-yolo-badge>yolo</span>{/if}</div>
 		{/if}
 	</div>
 	{#if tab.working}

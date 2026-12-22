@@ -79,3 +79,11 @@ test('resolveShell on Windows without PowerShell 7 uses Windows PowerShell for p
   const pf = { ...noPwsh, exists: p => p === 'C:\\PF\\PowerShell\\7\\pwsh.exe' };
   assert.equal(resolveShell('pwsh', pf).file, 'C:\\PF\\PowerShell\\7\\pwsh.exe');
 });
+
+test('yolo adds the flag to Copilot only', () => {
+  const unix = { platform: 'linux', env: { SHELL: '/bin/bash' }, exists: () => true, yolo: true };
+  assert.match(resolveShell('copilot', unix).args[1], /copilot --yolo;/);
+  assert.match(resolveShell('copilot', { ...unix, platform: 'win32', resume: '__last__' }).args.at(-1), /copilot --yolo --continue$/);
+  assert.doesNotMatch(resolveShell('claude', unix).args[1], /yolo/);
+  assert.doesNotMatch(resolveShell('copilot', { ...unix, yolo: false }).args[1], /yolo/);
+});

@@ -15,15 +15,16 @@ const findGitBash = (exists = fs.existsSync) => GIT_BASH_PATHS.find(p => exists(
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 const resumeArgs = (resume, resumeFlag, continueFlag) =>
   resume === '__last__' ? ` ${continueFlag}` : (resume && SAFE_ID.test(resume) ? ` ${resumeFlag} ${resume}` : '');
-const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue') => ({
+// yoloFlag: runs the CLI without permission prompts; only where a CLI has one here is `yolo` honoured.
+const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '') => ({
   id, name, icon, probe: cmd,
-  launch: ({ resume, ps = 'pwsh.exe' } = {}) => ({ file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${cmd}${resumeArgs(resume, resumeFlag, continueFlag)}`] }),
-  launchUnix: ({ resume, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
+  launch: ({ resume, yolo, ps = 'pwsh.exe' } = {}) => ({ file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}`] }),
+  launchUnix: ({ resume, yolo, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
 });
 const AGENT_DEFS = [
   cliShell('claude', 'Claude Code', '✦', 'claude'),
   cliShell('agy', 'Antigravity (agy)', '✦', 'agy', '--conversation', '--continue'),
-  cliShell('copilot', 'GitHub Copilot', '⬡', 'copilot'),
+  cliShell('copilot', 'GitHub Copilot', '⬡', 'copilot', '--resume', '--continue', '--yolo'),
   cliShell('codex', 'OpenAI Codex', '◎', 'codex', 'resume', 'resume --last'),
   cliShell('opencode', 'OpenCode', '◇', 'opencode', '--session', '--continue'),
 ];
@@ -62,17 +63,17 @@ const winPowerShell = ({ env = process.env, exists = fs.existsSync } = {}) => {
   return exists(pf + '\\PowerShell\\7\\pwsh.exe') ? pf + '\\PowerShell\\7\\pwsh.exe' : 'powershell.exe';
 };
 
-function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', env = process.env } = {}) {
+function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', yolo = false, env = process.env } = {}) {
   if (platform !== 'win32') {
     // A shell that is not installed (e.g. pwsh asked for by a tab from Windows) falls back to the login shell.
     // AI CLIs are not checked: the shell then says "command not found", which is the useful message.
     let def = UNIX_SHELL_DEFS.find(d => d.id === id) || UNIX_SHELL_DEFS[0];
     if (!def.launchUnix && def.probe && !onPath(def.probe, { env, exists })) def = UNIX_SHELL_DEFS[0];
-    const ctx = { exists, env, resume, sh: loginShell({ env, exists }) };
+    const ctx = { exists, env, resume, yolo, sh: loginShell({ env, exists }) };
     return def.launchUnix ? def.launchUnix(ctx) : def.launch(ctx);
   }
   const def = SHELL_DEFS.find(d => d.id === (id || 'pwsh')) || SHELL_DEFS[0];
-  return def.launch({ exists, resume, ps: winPowerShell({ env, exists }) });
+  return def.launch({ exists, resume, yolo, ps: winPowerShell({ env, exists }) });
 }
 
 async function listShells({ platform = process.platform, exists = fs.existsSync, has, env = process.env }) {
@@ -105,12 +106,12 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
   // A session (one pty) can have several windows attached at once, e.g. the desktop app and a
   // browser on the same server: output and exit go to all of them. The pty has one size: the
   // window that sets a new size wins, and the others are told so their terminals match.
-  function attach({ id = '', cwd, shell, cols, rows, restart, resume = '' }, listener) {
+  function attach({ id = '', cwd, shell, cols, rows, restart, resume = '', yolo = false }, listener) {
     if (restart && id) kill(id);
     let sess = id && sessions.get(id);
     if (!sess) {
       const dir = cwd && exists(cwd) ? cwd : homedir();
-      const { file, args } = resolveShell(shell, { platform, exists, resume, env });
+      const { file, args } = resolveShell(shell, { platform, exists, resume, yolo, env });
       const ptyEnv = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(id ? hookEnv(id) : {}) };
       delete ptyEnv.NO_COLOR;
       const start = f => spawn(f, args, { name: 'xterm-256color', cols, rows, cwd: dir, env: ptyEnv });

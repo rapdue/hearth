@@ -36,6 +36,8 @@ export type TabMeta = {
 	unread?: boolean;
 	doneAt?: number;
 	resume?: string;
+	/** The AI CLI was started without permission prompts. */
+	yolo?: boolean;
 	/** Folder of the section the tab moved to with its AI CLI ('' = the one it was started in). */
 	moved?: string;
 };
@@ -83,6 +85,7 @@ export class Tab {
 	/** Seconds of the current run, while working. */
 	runSec = $state(0);
 	resume: string;
+	readonly yolo: boolean;
 
 	readonly el: HTMLDivElement;
 	readonly term: Terminal;
@@ -113,6 +116,7 @@ export class Tab {
 		this.unread = !!m.unread;
 		this.doneAt = m.doneAt || 0;
 		this.resume = m.resume || '';
+		this.yolo = !!m.yolo;
 		// A restored AI CLI tab picks up its last session when its pty is gone.
 		this.#autoResume = restored && !this.resume && this.kind ? '__last__' : '';
 
@@ -152,7 +156,7 @@ export class Tab {
 	}
 
 	get meta(): TabMeta {
-		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, moved: this.moved };
+		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, moved: this.moved, yolo: this.yolo };
 	}
 
 	#setKind(k: string) {
@@ -299,6 +303,8 @@ export class Tab {
 		const res = this.resume || (!restart && this.#autoResume ? this.#autoResume : '');
 		const q = new URLSearchParams({ id: this.id, cwd: this.cwd, shell: sh, cols: String(size.cols), rows: String(size.rows) });
 		if (res) q.set('resume', res);
+		// Only for the CLI the tab was opened as, not one typed into it later.
+		if (this.yolo && sh === this.shell) q.set('yolo', '1');
 		if (restart) q.set('restart', '1');
 		const ws = new WebSocket(`${proto}//${location.host}/ws/pty?${q}`);
 		this.ws = ws;

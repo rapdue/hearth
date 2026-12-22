@@ -815,6 +815,7 @@ wss.on('connection', (ws, req) => {
     shell: u.searchParams.get('shell') || DEFAULT_SHELL,
     resume: u.searchParams.get('resume') || '',
     restart: u.searchParams.get('restart') === '1',
+    yolo: u.searchParams.get('yolo') === '1',
     cols: Math.max(20, Math.min(300, +(u.searchParams.get('cols') || 100))),
     rows: Math.max(5, Math.min(120, +(u.searchParams.get('rows') || 30))),
   }, {
