@@ -51,6 +51,14 @@ const PROMPT = /(?:^|\r|\n)(?:PS )?[A-Z]:\\[^\r\n>]*>\s*$/;
 
 // The fallbacks only matter if the shipped font fails to load.
 const FONT = '"Hearth Mono", "Cascadia Mono", Consolas, "Courier New", monospace';
+export const FONT_SIZES = [11, 12, 13, 14, 15, 16, 18, 20];
+
+/** The font picked in the settings, else the shipped one (also when the picked one is not installed). */
+export function termFont() {
+	const own = (settings.get('consoleFont') || '').replace(/["\\]/g, '').trim();
+	const size = Number(settings.get('consoleFontSize'));
+	return { fontFamily: own ? `"${own}", ${FONT}` : FONT, fontSize: FONT_SIZES.includes(size) ? size : 13 };
+}
 
 export class Tab {
 	readonly id: string;
@@ -108,8 +116,7 @@ export class Tab {
 		this.term = new Terminal({
 			linkHandler,
 			cursorBlink: true,
-			fontFamily: FONT,
-			fontSize: 13,
+			...termFont(),
 			// More than 1 leaves gaps in Powerline segments and box drawings.
 			lineHeight: 1,
 			theme: THEMES[resolveTheme(settings.get('theme'))].xterm
@@ -128,7 +135,7 @@ export class Tab {
 		if (this.#disposed) return;
 		// Only a changed value makes xterm measure.
 		this.term.options.fontFamily = 'monospace';
-		this.term.options.fontFamily = FONT;
+		this.term.options.fontFamily = termFont().fontFamily;
 		if (this.#host.isActive(this)) this.fitNow();
 	}
 

@@ -20,6 +20,7 @@
 	import { isPath } from '#lib/format.js';
 	import { settings } from '#lib/settings.svelte.js';
 	import { THEMES, resolveTheme } from '#lib/themes.js';
+	import { termFont } from './tab.svelte.js';
 	import GitView from '#lib/git/GitView.svelte';
 	import { con } from './store.svelte.js';
 	import { menu } from './menu.svelte.js';
@@ -184,6 +185,15 @@
 	$effect(() => {
 		const theme = THEMES[resolveTheme(settings.get('theme'))].xterm;
 		for (const tab of con.tabs) tab.term.options.theme = theme;
+	});
+
+	// The same for the terminal font; hidden panes are fitted when they show.
+	$effect(() => {
+		const font = termFont();
+		untrack(() => {
+			for (const tab of con.tabs) Object.assign(tab.term.options, font);
+			requestAnimationFrame(() => con.cur?.fitNow());
+		});
 	});
 
 	const tib = 'flex size-7 items-center justify-center rounded-md text-dim transition-colors hover:bg-hover-2 hover:text-foreground';

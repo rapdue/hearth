@@ -7,6 +7,7 @@
 	import { THEME_IDS, THEMES, resolveTheme } from '#lib/themes.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { con, type AiCli } from './store.svelte.js';
+	import { FONT_SIZES, termFont } from './tab.svelte.js';
 	import AgentIcon from './AgentIcon.svelte';
 	import PageHead from './PageHead.svelte';
 	import CliVersion from './CliVersion.svelte';
@@ -119,6 +120,17 @@
 								{#if curTheme === id}<Check class="size-3.5 flex-none text-link" />{/if}
 							</button>
 						{/each}
+					</div>
+				</div>
+				<div class="{row} flex-col !items-stretch">
+					<span class={lab}>{t.terminal_font()}<span class={desc}>{t.terminal_font_desc()}</span></span>
+					<div class="mt-1 flex gap-1.5">
+						<input class="{sel} !max-w-none min-w-0 !flex-1" value={settings.get('consoleFont') || ''} placeholder="Cascadia Mono NF" aria-label={t.terminal_font()} onchange={(e) => settings.set('consoleFont', e.currentTarget.value.trim())} data-inp="consoleFont" />
+						<select class={sel} value={String(termFont().fontSize)} aria-label={t.terminal_font_size()} title={t.terminal_font_size()} onchange={(e) => settings.set('consoleFontSize', e.currentTarget.value)} data-font-size>
+							{#each FONT_SIZES as n (n)}
+								<option value={String(n)}>{n} px</option>
+							{/each}
+						</select>
 					</div>
 				</div>
 				<div class={row}>
