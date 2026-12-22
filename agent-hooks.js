@@ -123,20 +123,42 @@ const TARGETS = {
 };
 
 /**
- * Adds (on) or removes the hooks. Only CLIs whose configuration folder exists are touched; a file
- * that is not valid JSON is left alone. Returns per CLI: 'on', 'off', 'absent' or an error text.
+ * What the settings ask for, or null when the user has not decided anything yet. agentHooks: '1'
+ * always, '0' never; unset, agentHooksCli holds the answers per CLI ({claude: '1', codex: '0'}).
+ * want: true/false for all CLIs, or per answered CLI. create: CLIs the user allowed by name.
  */
-function syncHooks(on, { scriptDir, env = process.env, home = os.homedir(), platform = process.platform } = {}) {
-  if (on) {
+function wantedHooks({ agentHooks, agentHooksCli } = {}) {
+  let answers = {};
+  try { answers = JSON.parse(agentHooksCli) || {}; } catch {}
+  const known = Object.entries(answers).filter(([cli]) => Object.hasOwn(TARGETS, cli));
+  const create = known.filter(([, v]) => v === '1').map(([cli]) => cli);
+  if (agentHooks === '1') return { want: true, create };
+  if (agentHooks === '0') return { want: false, create: [] };
+  return known.length ? { want: Object.fromEntries(known.map(([cli, v]) => [cli, v === '1'])), create } : null;
+}
+
+/**
+ * Adds or removes the hooks. want: true/false for all CLIs, or {cli: true/false}, the other CLIs are
+ * not touched. Only CLIs whose configuration folder exists are touched, or that are in `create` (the
+ * CLI is about to start for the first time); a file that is not valid JSON is left alone. Returns
+ * per CLI: 'on', 'off', 'absent' or an error text.
+ */
+function syncHooks(want, { scriptDir, create = [], env = process.env, home = os.homedir(), platform = process.platform } = {}) {
+  const wants = cli => (typeof want === 'object' ? want[cli] : want);
+  if (Object.keys(TARGETS).some(wants)) {
     fs.mkdirSync(scriptDir, { recursive: true });
     fs.writeFileSync(path.join(scriptDir, MARK + '.sh'), SH, { mode: 0o755 });
     fs.writeFileSync(path.join(scriptDir, MARK + '.cmd'), CMD);
   }
   const result = {};
   for (const [cli, dir] of Object.entries(dirs(env, home))) {
-    const t = TARGETS[cli], file = t.file(dir);
+    const t = TARGETS[cli], file = t.file(dir), on = wants(cli);
+    if (on === undefined) continue;
     try {
-      if (!fs.existsSync(dir)) { result[cli] = 'absent'; continue; }
+      if (!fs.existsSync(dir)) {
+        if (!on || !create.includes(cli)) { result[cli] = 'absent'; continue; }
+        fs.mkdirSync(dir, { recursive: true });
+      }
       const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
       const next = t.apply(text.trim() && !t.own ? JSON.parse(text) : {}, on, { scriptDir, platform });
       if (next === null || (!on && !text)) {
@@ -156,4 +178,4 @@ function syncHooks(on, { scriptDir, env = process.env, home = os.homedir(), plat
   return result;
 }
 
-module.exports = { syncHooks, stateOf, MARK };
+module.exports = { syncHooks, wantedHooks, stateOf, MARK };

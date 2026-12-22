@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { post } from '#lib/api.js';
-	import { AGENT_IDS, AGENTS } from '#lib/agents.js';
+	import { AGENT_IDS, AGENTS, isAgent } from '#lib/agents.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { settings } from '#lib/settings.svelte.js';
 	import { THEME_IDS, THEMES, resolveTheme } from '#lib/themes.js';
@@ -55,6 +55,14 @@
 	const btn = 'h-7 rounded-lg border border-line-2/80 bg-secondary px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-hover-2 disabled:opacity-40 disabled:hover:bg-secondary';
 	const okOf = (k: string) => (con.shellsOk ? con.shells.some((s) => s.id === k) : null);
 	const curTheme = $derived(resolveTheme(settings.get('theme')));
+
+	const hookAnswers = $derived(Object.entries(settings.json<Record<string, string>>('agentHooksCli', {})));
+	const hooksUsed = $derived(settings.get('agentHooks') === '1' || (!settings.get('agentHooks') && hookAnswers.some(([, v]) => v === '1')));
+	// Choosing here replaces the answers given per CLI; "ask" starts over.
+	function setHooks(v: string) {
+		settings.set('agentHooksCli', null);
+		settings.set('agentHooks', v);
+	}
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-page="settings">
@@ -181,13 +189,20 @@
 					<span class={lab}>{t.notifications()}<span class={desc}>{t.notifications_desc()}</span></span>
 					<Switch checked={notif} onCheckedChange={() => con.toggleNotify()} data-set="notify" />
 				</div>
-				<div class={row}>
+				<div class="{row} flex-col !items-stretch">
 					<span class={lab}>{t.agent_hooks()}<span class={desc}>{t.agent_hooks_desc()}</span></span>
-					<Switch checked={settings.get('agentHooks') === '1'} onCheckedChange={(on) => settings.set('agentHooks', on ? '1' : '0')} data-set="agentHooks" />
+					<select class="{sel} mt-1 w-full !max-w-none" value={settings.get('agentHooks') || ''} onchange={(e) => setHooks(e.currentTarget.value)} data-hooks-sel>
+						<option value="">{t.hooks_ask()}</option>
+						<option value="1">{t.hooks_always()}</option>
+						<option value="0">{t.hooks_never()}</option>
+					</select>
+					{#if !settings.get('agentHooks') && hookAnswers.length}
+						<span class={desc} data-hooks-answers>{hookAnswers.map(([cli, v]) => `${isAgent(cli) ? AGENTS[cli].short : cli}: ${v === '1' ? t.hooks_on() : t.hooks_off()}`).join(' · ')}</span>
+					{/if}
 				</div>
 				<div class={row}>
 					<span class={lab}>{t.auto_move()}<span class={desc}>{t.auto_move_desc()}</span></span>
-					<Switch checked={settings.get('autoMove') === '1'} disabled={settings.get('agentHooks') !== '1'} onCheckedChange={(on) => settings.set('autoMove', on ? '1' : '0')} data-set="autoMove" />
+					<Switch checked={settings.get('autoMove') === '1'} disabled={!hooksUsed} onCheckedChange={(on) => settings.set('autoMove', on ? '1' : '0')} data-set="autoMove" />
 				</div>
 				<div class="{row} flex-col !items-stretch">
 					<span class={lab}>{t.default_folder()}<span class={desc}>{t.default_folder_desc()}</span></span>

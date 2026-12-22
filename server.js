@@ -8,7 +8,7 @@ const { WebSocketServer } = require('ws');
 const { createPtySessions, listShells, loginShell, winPowerShell } = require('./pty-sessions');
 const { CLI_VERSIONS, checkVersions } = require('./cli-versions');
 const { openStore, dataDir } = require('./store');
-const { syncHooks, stateOf } = require('./agent-hooks');
+const { syncHooks, wantedHooks, stateOf } = require('./agent-hooks');
 const instance = require('./instance');
 const { hostAllowed, originAllowed, parseHosts } = require('./hosts');
 const EXTRA_HOSTS = parseHosts(process.env.HEARTH_HOSTS);
@@ -126,7 +126,7 @@ const api = {
   settings() { const s = getStore(); return { ...s.getSettings(), file: s.file, env: { platform: process.platform, home: os.homedir(), shell: WIN && winPowerShell() === 'powershell.exe' ? 'powershell' : DEFAULT_SHELL, server: SERVER_ID, version: VERSION, systemDir: systemDir(), app: !!TOKEN, browser: TOKEN ? browserState() : null } }; },
   savesettings(p) {
     const out = getStore().saveSettings(p);
-    if (p.set && 'agentHooks' in p.set) syncAgentHooks();
+    if (p.set && ('agentHooks' in p.set || 'agentHooksCli' in p.set)) syncAgentHooks();
     return out;
   },
   // Desktop app only (its server has a token): open or close browser access.
@@ -799,10 +799,10 @@ async function agentState(req, res, url) {
 }
 function syncAgentHooks() {
   try {
-    const on = getStore().getSettings().settings.agentHooks;
-    // Never set: leave the CLIs' configuration alone.
-    if (on === undefined) return;
-    for (const [cli, r] of Object.entries(syncHooks(on === '1', { scriptDir: path.join(dataDir(), 'hooks') })))
+    const wanted = wantedHooks(getStore().getSettings().settings);
+    // Not decided yet: leave the CLIs' configuration alone.
+    if (!wanted) return;
+    for (const [cli, r] of Object.entries(syncHooks(wanted.want, { scriptDir: path.join(dataDir(), 'hooks'), create: wanted.create })))
       if (!['on', 'off', 'absent'].includes(r)) console.error(`Hearth: hooks of ${cli}: ${r}`);
   } catch (e) { console.error('Hearth: hooks: ' + e.message); }
 }

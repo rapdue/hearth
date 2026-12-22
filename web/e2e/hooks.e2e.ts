@@ -55,3 +55,29 @@ test('auto move: off by default; on, the tab follows the folder of its AI CLI', 
 	await page.reload();
 	await expect(page.locator('.grp').nth(0).locator('[data-id]')).toHaveCount(1);
 });
+
+test('opening an AI CLI for the first time asks about its hooks, once', async ({ page, request }) => {
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consolePages: null, consoleSecPage: null, agentHooks: null, agentHooksCli: null, autoMove: null, homeDir: tempDir('home') });
+	// Offered also where Claude Code is not installed.
+	await page.route('**/api/shells*', (route) => route.fulfill({ json: [{ id: 'claude', name: 'Claude Code', icon: '✦' }] }));
+	await page.goto('/');
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	const ask = page.locator('[data-hooks-ask]');
+	const openClaude = async () => {
+		await page.locator('[data-newb]').click();
+		await page.locator('[data-sh="claude"]').click();
+	};
+
+	await openClaude();
+	await expect(ask).toHaveAttribute('data-hooks-ask', 'claude');
+	await page.locator('[data-hooks="no"]').click();
+	await expect(ask).toHaveCount(0);
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+
+	// Reloaded: the + menu does not open a second time otherwise.
+	await page.reload();
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await openClaude();
+	await expect(page.locator('[data-id]')).toHaveCount(3);
+	await expect(ask).toHaveCount(0);
+});

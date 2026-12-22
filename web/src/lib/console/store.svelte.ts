@@ -3,7 +3,7 @@
 // shared settings (database), so every Hearth window shows the same sidebar.
 
 import { get, post } from '#lib/api.js';
-import { AGENT_IDS, AGENTS, isAgent } from '#lib/agents.js';
+import { AGENT_IDS, HOOK_CLIS, AGENTS, isAgent } from '#lib/agents.js';
 import { t } from '#lib/i18n.svelte.js';
 import { colorOf, type StoredLabels } from '#lib/labels.js';
 import { settings } from '#lib/settings.svelte.js';
@@ -310,7 +310,8 @@ class ConsoleStore implements TabHost {
 		for (const t of this.tabs) {
 			const meta = t.meta, json = JSON.stringify(meta), was = this.#synced.get(t.id);
 			open.add(t.id);
-			if (was === json) continue;
+			// A held tab has no process yet: another window would start one.
+			if (was === json || t.held) continue;
 			(was === undefined ? add : update).push(meta);
 			this.#synced.set(t.id, json);
 		}
@@ -329,7 +330,7 @@ class ConsoleStore implements TabHost {
 		const list = settings.json<TabMeta[]>('consoleTabs', []);
 		const ids = new Set(list.map((m) => m.id));
 		for (const t of [...this.tabs])
-			if (!ids.has(t.id)) {
+			if (!ids.has(t.id) && !t.held) {
 				this.#synced.delete(t.id);
 				this.tabs.splice(this.tabs.indexOf(t), 1);
 				t.dispose();
@@ -439,12 +440,41 @@ class ConsoleStore implements TabHost {
 		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, tab.dir];
 		if (!o.restore) this.#placeNew(k); // restored tabs stay where they are
 		this.tabs.push(tab);
+		// The first time a CLI is opened: ask about its hooks before it starts.
+		if (!o.restore && this.#undecided(shell)) tab.held = true;
 		if (!o.restore && !o.defer) {
 			tab.connect();
 			this.selectTab(tab.id);
 		}
 		if (!o.restore) this.saveMeta();
 		return tab;
+	}
+
+	// ---- hooks of the AI CLIs ----
+	#undecided(cli: string) {
+		return !!settings.db && HOOK_CLIS.includes(cli) && settings.get('agentHooks') === null && !(cli in settings.json<Record<string, string>>('agentHooksCli', {}));
+	}
+	/** The CLI the user is asked about, '' when there is no question. */
+	get hookAsk() {
+		return this.tabs.find((t) => t.held)?.shell || '';
+	}
+	/** yes / no: for this CLI; always / never: for all, without asking again; later: nothing saved. */
+	async answerHooks(answer: 'yes' | 'no' | 'always' | 'never' | 'later') {
+		const cli = this.hookAsk;
+		if (!cli) return;
+		if (answer === 'yes' || answer === 'no' || answer === 'always')
+			settings.setJson('agentHooksCli', { ...settings.json('agentHooksCli', {}), [cli]: answer === 'no' ? '0' : '1' });
+		if (answer === 'always' || answer === 'never') settings.set('agentHooks', answer === 'always' ? '1' : '0');
+		const all = answer === 'always' || answer === 'never';
+		const waiting = this.tabs.filter((t) => t.held && (all || t.shell === cli));
+		// The server has added the hooks once it has the answer: only then start the CLI.
+		await settings.flush(false);
+		for (const t of waiting) {
+			t.held = false;
+			t.connect();
+		}
+		this.saveMeta();
+		this.cur?.term.focus();
 	}
 
 	/** Shows a tab. `keepView`: leave the git or file view open (restoring tabs on load). */

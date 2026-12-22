@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { syncHooks, stateOf } = require('../agent-hooks');
+const { syncHooks, wantedHooks, stateOf } = require('../agent-hooks');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hearth-hooks-'));
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -61,4 +61,18 @@ test('a CLI started by the busy one does not take over its tab', () => {
   sessions.setState('t', 'done', 'claude');
   sessions.setState('t', 'working', 'codex');
   assert.deepEqual(got, ['claude:working', 'claude:done', 'codex:working']);
+});
+
+test('answers per CLI: only those are touched; allowed by name, the folder is created', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hearth-hooks-'));
+  fs.mkdirSync(path.join(home, '.copilot'));
+  const opts = { scriptDir: path.join(home, 'hooks'), env: {}, home };
+  assert.equal(wantedHooks({}), null);
+  const w = wantedHooks({ agentHooksCli: '{"claude":"1","codex":"0"}' });
+  assert.deepEqual(w, { want: { claude: true, codex: false }, create: ['claude'] });
+  assert.deepEqual(syncHooks(w.want, { ...opts, create: w.create }), { claude: 'on', codex: 'absent' });
+  assert.ok(fs.existsSync(path.join(home, '.claude', 'settings.json')));
+  assert.ok(!fs.existsSync(path.join(home, '.copilot', 'hooks', 'hearth.json')));
+  assert.deepEqual(wantedHooks({ agentHooks: '0', agentHooksCli: '{"claude":"1"}' }), { want: false, create: [] });
+  assert.deepEqual(wantedHooks({ agentHooks: '1' }), { want: true, create: [] });
 });

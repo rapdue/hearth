@@ -22,6 +22,8 @@ export const AGENTS: Record<AgentId, Agent> = {
 };
 
 export const AGENT_IDS = Object.keys(AGENTS) as AgentId[];
+/** CLIs that can report their state through hooks (see agent-hooks.js). */
+export const HOOK_CLIS: readonly string[] = ['claude', 'agy', 'copilot', 'codex'];
 /** claude last: its title pattern is the broadest. */
 export const DETECT_ORDER: AgentId[] = ['agy', 'copilot', 'codex', 'opencode', 'claude'];
 export const isAgent = (k: string | null | undefined): k is AgentId => !!k && Object.hasOwn(AGENTS, k);

@@ -97,6 +97,8 @@ export class Tab {
 	/** Connected while another window shows this tab: the pty kept its size and drew nothing anew. */
 	watching = false;
 	#host: TabHost;
+	/** Not started yet: the user is asked first whether the CLI's hooks may be added. */
+	held = $state(false);
 	#autoResume: string;
 	#live = false;
 	/** The AI CLI reports its state through hooks: its output is not judged then. */
@@ -301,7 +303,7 @@ export class Tab {
 	}
 
 	connect(restart = false) {
-		if (this.#disposed) return;
+		if (this.#disposed || this.held) return;
 		if (this.ws) {
 			this.ws.onclose = null;
 			this.ws.close();

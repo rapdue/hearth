@@ -27,6 +27,7 @@
 	import AgentIcon from './AgentIcon.svelte';
 	import Sections from './Sections.svelte';
 	import Menus from './Menus.svelte';
+	import HooksDialog from './HooksDialog.svelte';
 	import UsageBox from './UsageBox.svelte';
 	import HistoryPage from './HistoryPage.svelte';
 	import FoldersPage from './FoldersPage.svelte';
@@ -184,6 +185,10 @@
 			e.stopPropagation();
 			con.stepPage(e.key === 'PageUp' ? -1 : 1);
 			if (sidePage) go('', con.gitRepo);
+		} else if (e.key === 'Escape' && con.hookAsk) {
+			e.preventDefault();
+			e.stopPropagation();
+			con.answerHooks('later');
 		} else if (e.key === 'Escape' && logoOpen) logoOpen = false;
 		else if (e.key === 'Escape' && sidePage && !(e.target as HTMLElement).closest?.('.xterm,[data-gitview]')) {
 			e.preventDefault();
@@ -344,6 +349,7 @@
 </div>
 
 <Menus />
+<HooksDialog />
 
 {#if logoOpen}
 	<button class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/75 text-[40px] font-semibold tracking-tight text-foreground backdrop-blur-md" onclick={() => (logoOpen = false)} data-logo>

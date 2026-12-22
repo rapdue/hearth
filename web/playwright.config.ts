@@ -21,6 +21,8 @@ export default defineConfig({
 		cwd: '..',
 		url: `http://localhost:${PORT}/api/settings`,
 		reuseExistingServer: false,
-		env: { PORT: String(PORT), HEARTH_ID: 'e2e', HEARTH_DATA: DATA }
+		env: { PORT: String(PORT), HEARTH_ID: 'e2e', HEARTH_DATA: DATA,
+			// Answering the question about hooks must not write into the real configuration of the CLIs.
+			CLAUDE_CONFIG_DIR: path.join(DATA, 'claude'), CODEX_HOME: path.join(DATA, 'codex'), COPILOT_HOME: path.join(DATA, 'copilot') }
 	}
 });
