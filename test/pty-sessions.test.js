@@ -228,3 +228,13 @@ test('a watching window (bg) neither resizes the pty nor makes it draw again', (
   assert.deepEqual(pty.spawned[0].resizes, []);
   assert.deepEqual(l.events[0], { type: 'init', cols: 100, rows: 30, fresh: false });
 });
+
+test('re-attach marks the scrollback chunk as replay, live output is not replay', () => {
+  const { pty, sessions } = setup();
+  sessions.attach(opts(), createListener()).detach();
+  pty.spawned[0].emitData('past');
+  const seen = [];
+  sessions.attach(opts(), { init() {}, exit() {}, data: (d, replay) => seen.push([d, !!replay]) });
+  pty.spawned[0].emitData('now');
+  assert.deepEqual(seen, [['past', true], ['now', false]]);
+});

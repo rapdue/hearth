@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { saveSettings, tempDir, terminalText, typeInTerminal } from './helpers';
 
@@ -15,6 +17,65 @@ test('a terminal runs commands and survives a reload', async ({ page }) => {
 	await page.reload();
 	await expect(page.locator('[data-id]')).toHaveCount(1);
 	await expect(terminalText(page)).toContainText('hello-e2e');
+});
+
+test('Shift+Enter negotiates Kitty keyboard protocol and survives reload without stale query replies', async ({ page }) => {
+	const dir = tempDir('kitty');
+	const probe = path.join(dir, 'probe.cjs');
+	fs.writeFileSync(
+		probe,
+		`process.stdin.setRawMode(true);
+let got = '';
+let step = 0;
+process.stdin.on('data', (d) => {
+  const s = d.toString();
+  got += s;
+  if (step === 0 && got.includes('\\x1b[?0u')) {
+    process.stdout.write('KITTY_OK\\r\\n');
+    got = '';
+    step = 1;
+    process.stdout.write('\\x1b[>1u');
+  } else if (step === 1 && s.includes('q')) {
+    process.stdout.write('\\x1b[<uDONE:' + Buffer.from(got).toString('hex') + '\\r\\n');
+    process.exit(0);
+  }
+});
+process.stdout.write('\\x1b[?u');
+`
+	);
+
+	await page.goto('/');
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await typeInTerminal(page, `node "${probe}"`);
+	await expect(terminalText(page)).toContainText('KITTY_OK');
+
+	await page.locator('.pane.act textarea').focus();
+	await page.keyboard.press('Shift+Enter');
+	await page.reload();
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await expect(terminalText(page)).toContainText('KITTY_OK');
+
+	await page.locator('.pane.act textarea').focus();
+	await page.keyboard.press('Shift+Enter');
+	await page.keyboard.type('q');
+	// Two Shift+Enter presses (\x1b[13;2u = 1b5b31333b3275) + 'q' (71), no stray \r or replayed \x1b[?0u.
+	const expected = Buffer.from('\x1b[13;2u\x1b[13;2uq').toString('hex');
+	await expect(terminalText(page)).toContainText(`DONE:${expected}`);
+});
+
+test('Shift+Enter inserts a newline in PowerShell on Windows', async ({ page }) => {
+	test.skip(process.platform !== 'win32');
+	await page.goto('/');
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await expect(terminalText(page)).toContainText('PS ');
+	await page.locator('.pane.act textarea').focus();
+	await page.keyboard.insertText('echo line1;');
+	await page.keyboard.press('Shift+Enter');
+	await expect(terminalText(page)).toContainText('>>');
+	await page.keyboard.insertText('echo line2');
+	await page.keyboard.press('Enter');
+	await expect(terminalText(page)).toContainText('line1');
+	await expect(terminalText(page)).toContainText('line2');
 });
 
 test('sections: add by path, rename, colour, filter', async ({ page }) => {

@@ -155,7 +155,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       });
     } else {
       listener.init({ cols: sess.cols, rows: sess.rows, fresh: false });
-      if (sess.buf) listener.data(sess.buf);
+      if (sess.buf) listener.data(sess.buf, true);
       sess.listeners.add(listener);
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (sess.moved && listener.folder) listener.folder(sess.moved);

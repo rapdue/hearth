@@ -10,6 +10,7 @@ import { agentOfCommand, detectInOutput, detectInTitle, isAgent, isShellTitle } 
 import { t } from '#lib/i18n.svelte.js';
 import { settings } from '#lib/settings.svelte.js';
 import { THEMES, resolveTheme } from '#lib/themes.js';
+import { KeyboardModes } from './keys.js';
 
 export type TabStatus = 'conn' | 'on' | 'off' | 'err';
 
@@ -106,6 +107,8 @@ export class Tab {
 	#kindAt = 0;
 	#tries = 0;
 	#cmdBuf = '';
+	#keys = new KeyboardModes();
+	#replaying = false;
 	#timers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
 	#disposed = false;
 
@@ -212,7 +215,20 @@ export class Tab {
 
 	#wire() {
 		const term = this.term;
+		this.#keys.attach(term, (seq) => {
+			if (!this.#replaying && !this.watching) this.send({ type: 'input', data: seq });
+		});
 		term.attachCustomKeyEventHandler((e) => {
+			const enter = this.#keys.encodeEnter(e, isAgent(this.kind));
+			if (enter !== null) {
+				if (e.type === 'keydown') {
+					e.preventDefault();
+					clearTimeout(this.#timers.idle);
+					if (term.buffer.active.viewportY !== term.buffer.active.baseY) term.scrollToBottom();
+					this.send({ type: 'input', data: enter });
+				}
+				return false;
+			}
 			if (e.type !== 'keydown') return true;
 			const k = e.key.toLowerCase();
 			if (e.ctrlKey && k === 'c' && (e.shiftKey || term.hasSelection())) {
@@ -313,6 +329,7 @@ export class Tab {
 		const size = active ? { cols: this.term.cols, rows: this.term.rows } : this.#host.activeSize() || { cols: 100, rows: 30 };
 		this.status = 'conn';
 		this.#live = false;
+		this.#replaying = false;
 		this.#unhook();
 		for (const k of ['idle', 'lt', 'ltMax', 'retry']) clearTimeout(this.#timers[k]);
 		const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -370,6 +387,8 @@ export class Tab {
 		} else if (m.type === 'init') {
 			// The scrollback follows: without this a reconnect would show it twice.
 			if (!m.fresh) this.term.reset();
+			this.#keys.reset();
+			this.#replaying = false;
 			if (fits)
 				try {
 					this.term.resize(m.cols!, m.rows!);
@@ -397,7 +416,10 @@ export class Tab {
 			const data = m.data || '';
 			if (!this.#live) this.#settle(true);
 			const wasLive = this.#live;
+			const isReplay = !!m.replay;
+			if (isReplay) this.#replaying = true;
 			this.term.write(data, () => {
+				if (isReplay) this.#replaying = false;
 				if (!wasLive && this.#host.isActive(this)) this.scrollEnd();
 			});
 			if (wasLive) {
@@ -407,6 +429,7 @@ export class Tab {
 				} else if (!isAgent(this.shell) && Date.now() - this.#kindAt > 1500 && PROMPT.test(data.replace(ANSI_OSC, ''))) {
 					// Back at the shell prompt: the AI CLI has ended.
 					this.#cmdBuf = '';
+					this.#keys.resetAppModes();
 					this.#setKind('');
 					this.#unhook();
 				}
@@ -429,6 +452,7 @@ export class Tab {
 			clearTimeout(this.#timers.idle);
 			clearTimeout(this.#timers.wt);
 			this.working = false;
+			this.#keys.reset();
 			this.#unhook();
 			this.status = 'off';
 			this.term.writeln(`\r\n\x1b[90m${t.process_exited_line({ code: String(m.code) })}\x1b[0m`);
@@ -441,6 +465,7 @@ export class Tab {
 		this.kind = isAgent(this.shell) ? this.shell : '';
 		this.moved = '';
 		this.lost = false;
+		this.#keys.reset();
 		this.term.reset();
 		this.connect(true);
 	}

@@ -823,7 +823,7 @@ wss.on('connection', (ws, req) => {
   }, {
     init: m => send({ type: 'init', ...m }),
     resize: m => send({ type: 'resize', ...m }),
-    data: data => send({ type: 'data', data }),
+    data: (data, replay) => send(replay ? { type: 'data', data, replay: true } : { type: 'data', data }),
     exit: code => send({ type: 'exit', code }),
     state: (state, replay, cli) => send({ type: 'state', state, replay, cli }),
     folder: ({ dir, create }) => send({ type: 'folder', dir, create }),
