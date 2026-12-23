@@ -19,20 +19,21 @@ const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 const resumeArgs = (resume, resumeFlag, continueFlag) =>
   resume === '__last__' ? ` ${continueFlag}` : (resume && SAFE_ID.test(resume) ? ` ${resumeFlag} ${resume}` : '');
 // yoloFlag: runs the CLI without permission prompts; only where a CLI has one here is `yolo` honoured.
-const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '') => ({
+const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '', always = '') => ({
   id, name, icon, probe: cmd,
   // via 'cmd': in cmd, which starts much faster than PowerShell; the tab is a cmd after the CLI ends.
   launch: ({ resume, yolo, ps = 'pwsh.exe', via } = {}) => {
-    const line = `${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}`;
+    const line = `${cmd}${always}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}`;
     return via === 'cmd' ? { file: 'cmd.exe', args: ['/k', line] } : { file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${line}`] };
   },
-  launchUnix: ({ resume, yolo, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
+  launchUnix: ({ resume, yolo, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${always}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
 });
 const AGENT_DEFS = [
   cliShell('claude', 'Claude Code', '✦', 'claude'),
   cliShell('agy', 'Antigravity (agy)', '✦', 'agy', '--conversation', '--continue'),
   cliShell('copilot', 'GitHub Copilot', '⬡', 'copilot', '--resume', '--continue', '--yolo'),
-  cliShell('codex', 'OpenAI Codex', '◎', 'codex', 'resume', 'resume --last'),
+  // Without its shared background server: hooks run in that server, which does not know the tab.
+  cliShell('codex', 'OpenAI Codex', '◎', 'codex', 'resume', 'resume --last', '', ' --no-daemon'),
   cliShell('opencode', 'OpenCode', '◇', 'opencode', '--session', '--continue'),
 ];
 const SHELL_DEFS = [
