@@ -2,7 +2,7 @@
 
 ## Vor dem Merge
 - [x] Playwright-E2E-Tests laufen lassen (auch die Git-Ansicht)
-- [x] Desktop-App geprüft (offen: Resume bei Copilot und agy)
+- [x] Desktop-App geprüft (offen: Resume bei agy, braucht Hearth-Hooks in agy)
 - [x] README um die neuen Funktionen ergänzen
 
 ## Später
