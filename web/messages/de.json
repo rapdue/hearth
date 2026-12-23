@@ -77,6 +77,8 @@
 	"hooks_ask_title": "Status-Hooks für {name} eintragen?",
 	"hooks_ask_desc": "Mit Hooks meldet {name} selbst, ob es arbeitet, wartet oder fertig ist. Hearth trägt sie in die Benutzerkonfiguration ein. Änderbar in den Einstellungen.",
 	"hooks_ask_codex": "Codex führt sie erst aus, wenn du sie einmal mit /hooks bestätigt hast.",
+	"codex_trust_hint": "Codex führt die Hooks von Hearth erst aus, wenn du sie freigegeben hast: in Codex einmal /hooks eingeben. Bis dahin fehlen Status und Fortsetzen beim Neustart.",
+	"dismiss": "Ausblenden",
 	"hooks_yes": "Eintragen",
 	"hooks_no": "Nicht erlauben",
 	"hooks_yes_always": "Immer eintragen, nicht mehr fragen",

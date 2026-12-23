@@ -85,6 +85,13 @@
 	const keys = $derived(groups.map((g) => g.key));
 	const allCol = $derived(keys.length > 0 && keys.every((k) => con.collapsed.has(k)));
 	const view = $derived(con.gitRepo ? 'git' : con.filesDir ? 'files' : con.cur ? 'term' : 'empty');
+	// Codex runs Hearth's hooks only once they are trusted: said in its tab until one has reported.
+	const codexHint = $derived(
+		view === 'term' &&
+			con.cur?.kind === 'codex' &&
+			settings.get('codexHooksOk') !== '1' &&
+			(settings.get('agentHooks') === '1' || (!settings.get('agentHooks') && settings.json<Record<string, string>>('agentHooksCli', {}).codex === '1'))
+	);
 	const statusText = $derived.by(() => {
 		const c = con.cur;
 		if (!c) return '';
@@ -318,6 +325,12 @@
 				</span>
 			</div>
 		</header>
+		{#if codexHint}
+			<div class="flex items-center gap-2 border-b border-line bg-card/80 px-3 py-1.5 text-[12px] text-foreground" data-codex-hint>
+				<span class="min-w-0 flex-1">{t.codex_trust_hint()}</span>
+				<button class="flex-none rounded-md px-2 py-0.5 text-[11px] text-dim transition-colors hover:bg-hover-2 hover:text-foreground" onclick={() => settings.set('codexHooksOk', '1')}>{t.dismiss()}</button>
+			</div>
+		{/if}
 		<div
 			class="relative min-h-0 flex-1 bg-background px-2.5 py-2 {view === 'term' ? '' : 'hidden'}"
 			role="presentation"

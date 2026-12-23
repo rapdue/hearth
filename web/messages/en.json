@@ -77,6 +77,8 @@
 	"hooks_ask_title": "Add status hooks for {name}?",
 	"hooks_ask_desc": "With hooks, {name} reports itself whether it works, waits or is done. Hearth adds them to its user configuration. You can change this in the settings.",
 	"hooks_ask_codex": "Codex runs them only after you trust them once with /hooks.",
+	"codex_trust_hint": "Codex runs Hearth's hooks only once you trust them: type /hooks in Codex. Until then there is no status and no resume on restart.",
+	"dismiss": "Dismiss",
 	"hooks_yes": "Add",
 	"hooks_no": "Don't allow",
 	"hooks_yes_always": "Always add, don't ask again",

@@ -418,6 +418,8 @@ export class Tab {
 		} else if (m.type === 'state') {
 			// The hook names its CLI: nothing to guess.
 			if (isAgent(m.cli)) this.#setKind(m.cli);
+			// Its hooks run, so they are trusted: the hint about that is not needed (any more).
+			if (m.cli === 'codex' && settings.get('codexHooksOk') !== '1') settings.set('codexHooksOk', '1');
 			this.#onState(m.state || '', !!m.replay);
 		} else if (m.type === 'conversation') {
 			// What a restart, or a start after the server was gone, resumes.
