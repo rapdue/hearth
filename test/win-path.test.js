@@ -18,9 +18,9 @@ test('mergePath appends folders installed since login, without duplicates', () =
   assert.equal(merged, 'C:\\Windows;C:\\Tools\\;C:\\Program Files\\PowerShell\\7\\;C:\\Users\\u\\AppData\\Roaming\\npm');
 });
 
-test('refreshWinPath adds the registry PATH and the known CLI folders that exist', () => {
+test('refreshWinPath adds the registry PATH and the known CLI folders that exist', async () => {
   const env = { Path: 'C:\\Windows', USERPROFILE: 'C:\\Users\\u', APPDATA: 'C:\\Users\\u\\AppData\\Roaming' };
   const reg = { 'HKLM': 'C:\\Windows;C:\\Tools', 'HKCU': '' };
-  refreshWinPath(env, key => `    Path    REG_SZ    ${key.startsWith('HKLM') ? reg.HKLM : reg.HKCU}`, d => d === 'C:\\Users\\u\\.local\\bin');
+  await refreshWinPath(env, key => `    Path    REG_SZ    ${key.startsWith('HKLM') ? reg.HKLM : reg.HKCU}`, d => d === 'C:\\Users\\u\\.local\\bin');
   assert.equal(env.Path, 'C:\\Windows;C:\\Tools;C:\\Users\\u\\.local\\bin');
 });

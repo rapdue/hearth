@@ -78,12 +78,9 @@ function resolveShell(id, { platform = process.platform, exists = fs.existsSync,
 
 async function listShells({ platform = process.platform, exists = fs.existsSync, has, env = process.env }) {
   const defs = platform === 'win32' ? SHELL_DEFS : UNIX_SHELL_DEFS;
-  const out = [];
-  for (const d of defs) {
-    const ok = d.probe === null || (d.alsoOk && d.alsoOk({ exists })) || await has(d.probe);
-    if (ok) out.push({ id: d.id, name: typeof d.name === 'function' ? d.name({ env, exists }) : d.name, icon: d.icon });
-  }
-  return out;
+  // All probes at once: each is a process of its own (where/which).
+  const ok = await Promise.all(defs.map(async d => d.probe === null || !!(d.alsoOk && d.alsoOk({ exists })) || has(d.probe)));
+  return defs.filter((_, i) => ok[i]).map(d => ({ id: d.id, name: typeof d.name === 'function' ? d.name({ env, exists }) : d.name, icon: d.icon }));
 }
 
 function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env, hookEnv = () => ({}) }) {
