@@ -130,6 +130,7 @@ const api = {
   savesettings(p) {
     const out = getStore().saveSettings(p);
     if (p.set && ('agentHooks' in p.set || 'agentHooksCli' in p.set)) syncAgentHooks();
+    if (p.set && 'shellStart' in p.set) ptySessions.refreshSpare();
     return out;
   },
   // Desktop app only (its server has a token): open or close browser access.
@@ -785,7 +786,7 @@ const HOOK_TOKEN = require('crypto').randomBytes(24).toString('hex');
 let hookUrl = '';
 const agentStates = new Map();
 const hasHookToken = req => req.headers['x-hearth-token'] === HOOK_TOKEN;
-const ptySessions = createPtySessions({ spawn: pty.spawn, hookEnv: id => (hookUrl ? { HEARTH_TAB: id, HEARTH_HOOK_URL: hookUrl, HEARTH_HOOK_TOKEN: HOOK_TOKEN } : {}) });
+const ptySessions = createPtySessions({ spawn: pty.spawn, startMode: () => getStore().getSettings().settings.shellStart || '', hookEnv: id => (hookUrl ? { HEARTH_TAB: id, HEARTH_HOOK_URL: hookUrl, HEARTH_HOOK_TOKEN: HOOK_TOKEN } : {}) });
 async function agentState(req, res, url) {
   if (req.method !== 'POST' || !hasHookToken(req)) return send(res, 403, { error: 'forbidden' });
   let body = '';
@@ -896,6 +897,7 @@ async function start(port = PORT, host = HOST, { token = null, id = process.env.
     if (!app) instance.updateLock(dataDir(), id, process.pid, { port: p });
     hookUrl = `http://${['0.0.0.0', '::'].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${p}/api/agentstate`;
     syncAgentHooks();
+    ptySessions.refreshSpare();
     try { adoptOldTabs(id); } catch {}
     return p;
   } catch (e) { instance.releaseLock(dataDir(), id, process.pid); throw e; }

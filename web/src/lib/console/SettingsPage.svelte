@@ -200,6 +200,16 @@
 						<span class={desc} data-hooks-answers>{hookAnswers.map(([cli, v]) => `${isAgent(cli) ? AGENTS[cli].short : cli}: ${v === '1' ? t.hooks_on() : t.hooks_off()}`).join(' · ')}</span>
 					{/if}
 				</div>
+				{#if settings.env.platform === 'win32'}
+					<div class="{row} flex-col !items-stretch">
+						<span class={lab}>{t.shell_start()}<span class={desc}>{t.shell_start_desc()}</span></span>
+						<select class="{sel} mt-1 w-full !max-w-none" value={settings.get('shellStart') || ''} onchange={(e) => settings.set('shellStart', e.currentTarget.value)} data-shell-start>
+							<option value="">{t.shell_start_pwsh()}</option>
+							<option value="cmd">{t.shell_start_cmd()}</option>
+							<option value="spare">{t.shell_start_spare()}</option>
+						</select>
+					</div>
+				{/if}
 				<div class={row}>
 					<span class={lab}>{t.auto_move()}<span class={desc}>{t.auto_move_desc()}</span></span>
 					<Switch checked={settings.get('autoMove') === '1'} disabled={!hooksUsed} onCheckedChange={(on) => settings.set('autoMove', on ? '1' : '0')} data-set="autoMove" />
