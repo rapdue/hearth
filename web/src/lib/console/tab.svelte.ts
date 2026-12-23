@@ -39,6 +39,8 @@ export type TabMeta = {
 	unread?: boolean;
 	doneAt?: number;
 	resume?: string;
+	/** Its AI CLI reported a new conversation without a prompt: nothing to resume. */
+	blank?: boolean;
 	/** The AI CLI was started without permission prompts. */
 	yolo?: boolean;
 	/** Folder of the section the tab moved to with its AI CLI ('' = the one it was started in). */
@@ -88,6 +90,7 @@ export class Tab {
 	/** Seconds of the current run, while working. */
 	runSec = $state(0);
 	resume: string;
+	blank = false;
 	readonly yolo: boolean;
 
 	readonly el: HTMLDivElement;
@@ -125,9 +128,11 @@ export class Tab {
 		this.unread = !!m.unread;
 		this.doneAt = m.doneAt || 0;
 		this.resume = m.resume || '';
+		this.blank = !!m.blank;
 		this.yolo = !!m.yolo;
 		// A restored AI CLI tab picks up its last session when its pty is gone.
-		this.#autoResume = restored && !this.resume && this.kind ? '__last__' : '';
+		// Not for a blank one: the folder's last conversation is then another tab's or an older one.
+		this.#autoResume = restored && !this.resume && !this.blank && this.kind ? '__last__' : '';
 
 		this.el = document.createElement('div');
 		this.el.className = 'pane';
@@ -165,7 +170,7 @@ export class Tab {
 	}
 
 	get meta(): TabMeta {
-		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, moved: this.moved, yolo: this.yolo };
+		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, blank: this.blank, moved: this.moved, yolo: this.yolo };
 	}
 
 	/** Takes over what another window saved about this tab. */
@@ -177,6 +182,7 @@ export class Tab {
 		this.unread = !!m.unread;
 		this.doneAt = m.doneAt || 0;
 		this.resume = m.resume || '';
+		this.blank = !!m.blank;
 	}
 
 	#setKind(k: string) {
@@ -184,6 +190,7 @@ export class Tab {
 		this.kind = k;
 		// The conversation belonged to the CLI before.
 		this.resume = '';
+		this.blank = false;
 		this.#kindAt = Date.now();
 		this.#host.saveMeta();
 	}
@@ -373,7 +380,7 @@ export class Tab {
 	reconnect() {
 		if (!this.lost || this.status === 'conn') return;
 		// Should the server be gone, an AI CLI picks up its session, as after a reload.
-		if (isAgent(this.kind) && !this.resume) this.#autoResume = '__last__';
+		if (isAgent(this.kind) && !this.resume) this.#autoResume = this.blank ? '' : '__last__';
 		this.connect();
 	}
 
@@ -414,8 +421,10 @@ export class Tab {
 			this.#onState(m.state || '', !!m.replay);
 		} else if (m.type === 'conversation') {
 			// What a restart, or a start after the server was gone, resumes.
-			if (m.cli === this.kind && this.resume !== m.conversation) {
-				this.resume = m.conversation || '';
+			const id = m.conversation || '';
+			if (m.cli === this.kind && (this.resume !== id || this.blank !== !id)) {
+				this.resume = id;
+				this.blank = !id;
 				this.#host.saveMeta();
 			}
 		} else if (m.type === 'folder') {

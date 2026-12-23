@@ -253,7 +253,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       sess.listeners.add(listener);
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (sess.moved && listener.folder) listener.folder(sess.moved);
-      if (sess.conversation !== undefined && listener.conversation) listener.conversation(sess.conversation, 'claude');
+      if (sess.conversation !== undefined && listener.conversation) listener.conversation(sess.conversation, sess.conversationCli);
       // bg: a window that only watches this tab (its page is open in another window). It neither
       // sets the size nor makes the program draw again: it connects anew once it shows the tab.
       if (!bg) {
@@ -301,6 +301,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     const s = id && sessions.get(id);
     if (!s || nested(s, cli)) return;
     s.conversation = conversation;
+    s.conversationCli = cli;
     for (const l of s.listeners) if (l.conversation) l.conversation(conversation, cli);
   }
 

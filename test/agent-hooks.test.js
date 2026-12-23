@@ -87,6 +87,20 @@ test('conversationOf: the id a restart resumes, none for a conversation without 
   assert.equal(of('SessionStart', { source: 'clear' }), '');
   assert.equal(of('SessionEnd'), null);
   assert.equal(of('Stop', { agent_id: 'sub' }), null);
-  assert.equal(of('Stop', {}, 'codex'), null);
+  assert.equal(of('Stop', {}, 'codex'), 'abc');
+  assert.equal(of('Stop', {}, ''), null);
   assert.equal(conversationOf('Stop', {}, 'claude'), null);
+});
+
+// As recorded from Copilot CLI 1.0.129 and Antigravity 1.6.2.
+test('conversationOf: Copilot and Antigravity name their ids differently', () => {
+  const copilot = (event, source) => conversationOf(event, { sessionId: 'c1', source }, 'copilot');
+  assert.equal(copilot('SessionStart', 'new'), '');
+  assert.equal(copilot('SessionStart', 'resume'), 'c1');
+  assert.equal(copilot('userPromptSubmitted'), 'c1');
+  assert.equal(copilot('agentStop'), 'c1');
+  assert.equal(copilot('sessionEnd'), null);
+  const agy = body => conversationOf('Stop', body, 'agy');
+  assert.equal(agy({ conversationId: 'a1', rootConversationId: 'a1' }), 'a1');
+  assert.equal(agy({ conversationId: 'sub', rootConversationId: 'a1' }), null);
 });

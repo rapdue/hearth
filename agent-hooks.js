@@ -44,13 +44,17 @@ function stateOf(event, body = {}, prev = '') {
 
 /**
  * The conversation a restart of the tab should resume, as this event shows it: its id, '' when
- * there is nothing to resume yet, null when the event says nothing about it. Claude Code only.
+ * there is nothing to resume yet, null when the event says nothing about it.
  */
 function conversationOf(event, body = {}, cli = '') {
-  if (cli !== 'claude' || body.agent_id || event === 'SessionEnd' || !body.session_id) return null;
-  // A new or cleared conversation is not saved before its first prompt: --resume would not find it.
-  if (event === 'SessionStart' && ['startup', 'clear'].includes(body.source)) return '';
-  return String(body.session_id);
+  // Claude Code and Codex: session_id; Copilot: sessionId; Antigravity: conversationId.
+  const id = body.session_id || body.sessionId || body.conversationId;
+  if (!cli || !id || body.agent_id || /^sessionend$/i.test(event)) return null;
+  // Antigravity's subagents have conversations of their own.
+  if (body.rootConversationId && body.rootConversationId !== id) return null;
+  // A new or cleared conversation is not saved before its first prompt: resuming it would fail.
+  if (event === 'SessionStart' && ['startup', 'clear', 'new'].includes(body.source)) return '';
+  return String(id);
 }
 
 // ---- configuration of the CLIs ----
