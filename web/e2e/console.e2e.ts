@@ -245,3 +245,18 @@ test('+ Section picks a folder; the git clone button can be hidden in the settin
 	await expect(page.locator('[data-pick-open]')).toBeVisible();
 	await expect(page.locator('[data-clone-open]')).toBeHidden();
 });
+
+test('the + menu opens with one click again after picking from it', async ({ page, request }) => {
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, homeDir: tempDir('home') });
+	await page.goto('/');
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	const menu = page.locator('[data-menu="new"]');
+	for (const plus of ['[data-newb]', '[data-add]']) {
+		for (let i = 0; i < 2; i++) {
+			await page.locator(plus).first().click();
+			await expect(menu).toBeVisible();
+			await menu.locator('[data-sh]').first().click();
+			await expect(menu).toBeHidden();
+		}
+	}
+});
