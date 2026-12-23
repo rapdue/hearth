@@ -21,6 +21,7 @@ browser tab, and comes back after a restart.
   With *AI CLI status through hooks* Claude Code, Codex, GitHub Copilot and
   Antigravity report working, waiting and done themselves (Hearth asks when one is first opened,
   before it adds hooks to its configuration); otherwise Hearth judges by the terminal output.
+  Codex runs the hooks only after you trust them once with `/hooks`.
   With *Auto move session to new folder* (off by default, needs the hooks) a tab follows its AI CLI to the
   section of the folder or worktree it works in. A section opened that way closes again with its last
   tab, and a section without tabs closes when its folder is deleted.
@@ -30,12 +31,17 @@ browser tab, and comes back after a restart.
   through `--mcp-config`; its configuration is not changed.
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.
+  With the hooks on, each tab of Claude Code, Codex, GitHub Copilot and Antigravity remembers its
+  own conversation: *Restart* and a server restart continue exactly that one.
+- **Faster start of AI CLIs** (Windows, optional). *AI CLI start: via cmd* skips PowerShell, which
+  takes about half a second to start; the tab is a cmd after the CLI ends.
 - **Sections and pages.** Colors, renaming, fixed / A–Z / last-finished order, collapse all; pages
   such as work and private, plus an All page that shows and searches everything. A page can also
   open in its own window, e.g. one per screen; closing that window gives the page back.
 - **AI CLI updates.** The settings show the installed version of each AI CLI and update or install
   it in a new tab.
 - **Git view.** Graph of all branches, staging, commit, push/pull, diffs inline or side by side.
+  A file opens at its first change.
 - **Folder view.** Browse folders; repositories show their changes (green: clean and pushed), compose projects their
   Podman or Docker containers, with links to their web addresses.
 - **File view.** All files of a section with a preview; open files or folders in VS Code or the

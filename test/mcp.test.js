@@ -86,7 +86,10 @@ test('only Claude Code is started with the MCP server', () => {
   const lin = { platform: 'linux', env: { SHELL: '/bin/bash' }, exists: p => p === '/bin/bash', mcp: "/o'x/mcp.json" };
   assert.equal(resolveShell('claude', { ...lin, resume: '__last__' }).args[1],
     `echo; claude --mcp-config '/o'\\''x/mcp.json' --allowedTools mcp__hearth__ask_user --continue; exec "/bin/bash" -il`);
-  assert.equal(resolveShell('codex', lin).args[1], 'echo; codex; exec "/bin/bash" -il');
+  assert.equal(resolveShell('codex', lin).args[1], 'echo; codex --no-daemon; exec "/bin/bash" -il');
   const win = { platform: 'win32', env: {}, exists: () => false, mcp: "C:\\a b\\o'x.json" };
   assert.match(resolveShell('claude', win).args[3], /claude --mcp-config 'C:\\a b\\o''x\.json' --allowedTools/);
+  assert.deepEqual(resolveShell('claude', { ...win, via: 'cmd', resume: 'abc' }),
+    { file: 'cmd.exe', args: ['/k', 'claude', '--mcp-config', win.mcp, '--allowedTools', 'mcp__hearth__ask_user', '--resume', 'abc'] });
+  assert.deepEqual(resolveShell('codex', { ...win, via: 'cmd' }).args, ['/k', 'codex --no-daemon']);
 });

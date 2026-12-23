@@ -238,3 +238,62 @@ test('re-attach marks the scrollback chunk as replay, live output is not replay'
   pty.spawned[0].emitData('now');
   assert.deepEqual(seen, [['past', true], ['now', false]]);
 });
+
+test('converse: told to the attached windows, and to one that attaches later', () => {
+  const { sessions } = setup();
+  const told = [];
+  const listener = () => ({ ...createListener(), conversation: (id, cli) => told.push([id, cli]) });
+  sessions.attach(opts(), listener());
+  sessions.converse('t1', 'abc', 'claude');
+  sessions.attach(opts(), listener());
+  assert.deepEqual(told, [['abc', 'claude'], ['abc', 'claude']]);
+});
+
+test('start via cmd: AI CLIs run in cmd, plain PowerShell tabs stay', () => {
+  const pty = createFakePty();
+  const sessions = createPtySessions({ spawn: pty.spawn, exists: () => true, homedir: () => '/home', platform: 'win32', env: {}, startMode: () => 'cmd' });
+  sessions.attach(opts({ shell: 'claude', resume: 'abc' }), createListener());
+  sessions.attach(opts({ id: 't2' }), createListener());
+  assert.deepEqual([pty.spawned[0].file, pty.spawned[0].args], ['cmd.exe', ['/k', 'claude --resume abc']]);
+  assert.match(pty.spawned[1].file, /pwsh|powershell/);
+});
+
+// node-pty closes the console at once and lists its processes in a helper: that failed
+// ("AttachConsole failed") as long as the list was not taken first.
+test('closing a ConPTY: the console is closed only once its processes are listed', async () => {
+  const calls = [];
+  let listed;
+  const agent = { _useConpty: true, _useConptyDll: false, innerPid: 42, _getConsoleProcessList: () => { calls.push('list'); return new Promise(r => (listed = r)); } };
+  const term = { _agent: agent, onData() {}, onExit() {}, kill() { calls.push('close'); agent._getConsoleProcessList(); } };
+  const sessions = createPtySessions({ spawn: () => term, exists: () => true, homedir: () => '/home', env: {} });
+  sessions.attach(opts(), createListener());
+  sessions.kill('t1');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(calls, ['list']);
+  listed([42]);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(calls, ['list', 'close']);
+});
+
+test('flow control: the pty pauses while every window is behind, and reads on once one caught up', async () => {
+  const calls = [], wait = () => new Promise(r => setTimeout(r, 120));
+  let emit;
+  const term = { onData: f => (emit = f), onExit() {}, kill() {}, pause: () => calls.push('pause'), resume: () => calls.push('resume') };
+  const sessions = createPtySessions({ spawn: () => term, exists: () => true, homedir: () => '/home', env: {} });
+  let slow = 0, fast = 0;
+  const a = sessions.attach(opts(), { ...createListener(), pending: () => slow });
+  const b = sessions.attach(opts(), { ...createListener(), pending: () => fast });
+  slow = 2e6; emit('x');
+  assert.deepEqual(calls, []); // the other window keeps up
+  fast = 2e6; emit('x');
+  await wait();
+  assert.deepEqual(calls, ['pause']);
+  fast = 0;
+  await wait();
+  assert.deepEqual(calls, ['pause', 'resume']);
+  // The last window leaving never leaves the program stopped.
+  fast = 2e6; emit('x');
+  a.detach(); b.detach();
+  await wait();
+  assert.deepEqual(calls, ['pause', 'resume', 'pause', 'resume']);
+});

@@ -8,9 +8,10 @@ const { WebSocketServer } = require('ws');
 const { createPtySessions, listShells, loginShell, winPowerShell } = require('./pty-sessions');
 const { CLI_VERSIONS, checkVersions } = require('./cli-versions');
 const { openStore, dataDir } = require('./store');
-const { syncHooks, wantedHooks, stateOf } = require('./agent-hooks');
+const { syncHooks, wantedHooks, stateOf, conversationOf } = require('./agent-hooks');
 const instance = require('./instance');
 const { createMcp, mcpConfig } = require('./mcp');
+const zlib = require('zlib');
 const { hostAllowed, originAllowed, parseHosts } = require('./hosts');
 const EXTRA_HOSTS = parseHosts(process.env.HEARTH_HOSTS);
 const { listContainers } = require('./containers');
@@ -19,9 +20,12 @@ const { nativePath, claudeDirToPath } = require('./paths');
 const WIN = process.platform === 'win32';
 // The desktop app may have been started with an old PATH (tools installed since login): see win-path.js.
 // It is read again (at most every 10 s) before looking for shells and AI CLIs, so a tool installed
-// while Hearth runs is found without a restart.
-let pathAt = 0;
-const freshPath = () => { if (WIN && Date.now() - pathAt > 10000) { pathAt = Date.now(); require('./win-path').refreshWinPath(); } };
+// while Hearth runs is found without a restart. Await it: callers within the 10 s share one read.
+let pathAt = 0, pathRead = Promise.resolve();
+const freshPath = () => {
+  if (WIN && Date.now() - pathAt > 10000) { pathAt = Date.now(); pathRead = require('./win-path').refreshWinPath(); }
+  return pathRead;
+};
 freshPath();
 const DEFAULT_SHELL = WIN ? 'pwsh' : 'shell';
 const LOCAL_BIN_PATH = `; $b = "$HOME\\.local\\bin"; $u = [Environment]::GetEnvironmentVariable('Path', 'User'); if ((Test-Path $b) -and ";$u;" -notlike "*;$b;*") { [Environment]::SetEnvironmentVariable('Path', ($u.TrimEnd(';') + ";$b"), 'User'); $env:Path += ";$b"; "Added $b to your PATH" }`;
@@ -71,15 +75,27 @@ function git(cwd, args) {
 const WEB = path.join(__dirname, 'web', 'build');
 const WEB_ROUTES = ['/', '/folders', '/history', '/settings', '/analytics', '/git'];
 const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
-function sendWeb(res, rel) {
+// Text files go out compressed, which matters over a network; fonts (woff2) and images already are.
+const gzipped = new Map(); // file -> { mtime, data }
+function gzipOf(file) {
+  const mtime = fs.statSync(file).mtimeMs, old = gzipped.get(file);
+  if (old && old.mtime === mtime) return old.data;
+  const data = zlib.gzipSync(fs.readFileSync(file));
+  gzipped.set(file, { mtime, data });
+  return data;
+}
+function sendWeb(req, res, rel) {
   const file = path.resolve(WEB, '.' + rel);
   if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
   const ext = path.extname(file).toLowerCase(), text = /^(\.js|\.css|\.html|\.svg|\.json|\.txt)$/.test(ext);
+  const gzip = text && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   res.writeHead(200, {
     'Content-Type': (MIME[ext] || 'application/octet-stream') + (text ? '; charset=utf-8' : ''),
     'Cache-Control': rel.startsWith('/_app/immutable/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    ...(text ? { Vary: 'Accept-Encoding' } : {}),
+    ...(gzip ? { 'Content-Encoding': 'gzip' } : {}),
   });
-  res.end(fs.readFileSync(file));
+  res.end(gzip ? gzipOf(file) : fs.readFileSync(file));
   return true;
 }
 
@@ -332,7 +348,7 @@ const api = {
     return { ok: true, via: 'url', url };
   },
   async shells() {
-    freshPath();
+    await freshPath();
     return listShells({ has: hasCmd });
   },
   // The Claude Code and Antigravity installers put the CLI in ~\.local\bin but only print a hint when
@@ -340,7 +356,7 @@ const api = {
   // Other AI coding CLIs, only reported as installed or not (no tab support).
   // install: a command (PowerShell on Windows, sh elsewhere) the UI types into a new tab for the user to confirm with Enter.
   async aiclis() {
-    freshPath();
+    await freshPath();
     const has = hasCmd;
     // main: one of the five AI CLIs Hearth opens tabs for (the settings list them on their own).
     const main = [
@@ -377,7 +393,7 @@ const api = {
   // (the newest versions come from the npm registry); refresh=1 checks again.
   async cliversions(q) {
     if (!q.refresh && cliVersionCache.at > Date.now() - 3600e3) return cliVersionCache.val;
-    freshPath();
+    await freshPath();
     const cmds = (await Promise.all(CLI_VERSIONS.map(async d => (await hasCmd(d.cmd)) ? d.cmd : ''))).filter(Boolean);
     const run = cmd => new Promise((res, rej) => execFile(WIN ? `${cmd} --version` : cmd, WIN ? [] : ['--version'], { timeout: 15000, shell: WIN, windowsHide: true, env: { ...process.env, NO_COLOR: '1' } },
       (err, out, errOut) => err && !out ? rej(err) : res(out || errOut)));
@@ -756,9 +772,9 @@ const handler = async (req, res) => {
     }
     catch (e) { send(res, 500, { error: e.message }); }
   } else if (WEB_ROUTES.includes(url.pathname)) {
-    if (!sendWeb(res, '/index.html')) send(res, 500, { error: 'The UI is not built: run npm run web:build' });
+    if (!sendWeb(req, res, '/index.html')) send(res, 500, { error: 'The UI is not built: run npm run web:build' });
   } else if (url.pathname.startsWith('/_app/') || url.pathname === '/favicon.svg' || url.pathname === '/robots.txt') {
-    if (!sendWeb(res, url.pathname)) send(res, 404, { error: 'not found' });
+    if (!sendWeb(req, res, url.pathname)) send(res, 404, { error: 'not found' });
   } else {
     send(res, 404, { error: 'not found' });
   }
@@ -788,6 +804,7 @@ const hasHookToken = req => req.headers['x-hearth-token'] === HOOK_TOKEN;
 let mcpUrl = '', mcpFile = '';
 const ptySessions = createPtySessions({
   spawn: pty.spawn,
+  startMode: () => getStore().getSettings().settings.shellStart || '',
   hookEnv: id => (hookUrl ? { HEARTH_TAB: id, HEARTH_HOOK_URL: hookUrl, HEARTH_HOOK_TOKEN: HOOK_TOKEN, HEARTH_MCP_URL: mcpUrl } : {}),
   mcpConfig: () => mcpFile,
 });
@@ -809,6 +826,9 @@ async function agentState(req, res, url) {
   const tab = url.searchParams.get('tab') || '';
   const state = stateOf(url.searchParams.get('event'), data, agentStates.get(tab));
   if (state && ptySessions.setState(tab, state, url.searchParams.get('cli') || '')) agentStates.set(tab, state);
+  // After the state, which tells the window which CLI runs in the tab.
+  const conversation = conversationOf(url.searchParams.get('event'), data, url.searchParams.get('cli') || '');
+  if (conversation !== null) ptySessions.converse(tab, conversation, url.searchParams.get('cli'));
   // Off by default: the tab then stays in the section it was started in.
   if (getStore().getSettings().settings.autoMove === '1') ptySessions.follow(tab, data, url.searchParams.get('cli') || '');
   send(res, 200, {});
@@ -841,9 +861,11 @@ wss.on('connection', (ws, req) => {
     resize: m => send({ type: 'resize', ...m }),
     data: (data, replay) => send(replay ? { type: 'data', data, replay: true } : { type: 'data', data }),
     exit: code => send({ type: 'exit', code }),
+    pending: () => (ws.readyState === 1 ? ws.bufferedAmount : 0),
     state: (state, replay, cli) => send({ type: 'state', state, replay, cli }),
     folder: ({ dir, create }) => send({ type: 'folder', dir, create }),
     questions: (ask, replay) => send({ type: 'questions', ask, replay }),
+    conversation: (conversation, cli) => send({ type: 'conversation', conversation, cli }),
   });
 
   ws.on('message', raw => {
@@ -902,6 +924,7 @@ async function start(port = PORT, host = HOST, { token = null, id = process.env.
   if (holder) { const e = new Error(`Hearth with the id "${id}" is already running (PID ${holder.pid}${holder.app ? ', desktop app' : ''})`); e.code = 'EHEARTHRUNNING'; e.holder = holder; throw e; }
   process.on('exit', () => instance.releaseLock(dataDir(), id, process.pid));
   try {
+    await freshPath();
     const p = await listen(server, port, host, true);
     if (!app) instance.updateLock(dataDir(), id, process.pid, { port: p });
     hookUrl = `http://${['0.0.0.0', '::'].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${p}/api/agentstate`;

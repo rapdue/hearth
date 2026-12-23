@@ -2,7 +2,7 @@
 // PATH Explorer had at login. Tools installed later (PowerShell 7, npm CLIs such as Copilot) are
 // then "not found" until the next login. This reads the current PATH from the registry, as a new
 // terminal would, and adds the folders the process does not know yet.
-const { execFileSync } = require('child_process');
+const { execFile } = require('child_process');
 
 const KEYS = ['HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', 'HKCU\\Environment'];
 
@@ -34,12 +34,16 @@ function mergePath(current, regPaths, env) {
 // and Antigravity installers only print a hint): added when they exist.
 const KNOWN = ['%USERPROFILE%\\.local\\bin', '%APPDATA%\\npm'];
 
+// Asynchronous: reg takes a while, and the server's terminals must not stall meanwhile.
+const regQuery = key => new Promise((resolve, reject) => execFile('reg', ['query', key, '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 5000 },
+  (err, out) => (err ? reject(err) : resolve(out))));
+
 /** Updates env's PATH from the registry, plus the KNOWN folders that exist (Windows only; errors
  *  leave it as it is). */
-function refreshWinPath(env = process.env,
-  query = key => execFileSync('reg', ['query', key, '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }),
+async function refreshWinPath(env = process.env,
+  query = regQuery,
   exists = require('fs').existsSync) {
-  const reg = KEYS.map(k => { try { return parseRegPath(query(k)); } catch { return ''; } });
+  const reg = await Promise.all(KEYS.map(async k => { try { return parseRegPath(await query(k)); } catch { return ''; } }));
   const known = KNOWN.map(d => expandVars(d, env)).filter(d => !d.includes('%') && exists(d));
   const name = Object.keys(env).find(k => k.toLowerCase() === 'path') || 'Path';
   env[name] = mergePath(env[name], [...reg, known.join(';')], env);

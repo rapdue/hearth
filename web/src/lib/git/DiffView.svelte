@@ -27,17 +27,32 @@
 	let chi = -1;
 	let box: HTMLDivElement;
 
+	// Another diff: show its first change.
 	$effect(() => {
 		line = firstChangeLine(rows);
 		picked = -1;
 		chi = -1;
-		if (box) box.scrollTop = 0;
+		if (!box) return;
+		box.scrollTop = 0;
+		const first = changeRows()[0];
+		if (first) {
+			chi = 0;
+			scrollToChange(first);
+		}
 	});
 
 	const changeRows = () => [...box.querySelectorAll<HTMLElement>('tr[data-chg]')];
 
+	// A change one jumps to sits a quarter down the view, below the sticky file header: what comes
+	// before it stays readable, at any window height and also with wrapped lines.
+	function scrollToChange(r: HTMLElement) {
+		const head = box.querySelector('.fh')?.getBoundingClientRect().height || 0;
+		const offset = head + (box.clientHeight - head) / 4;
+		box.scrollTop += r.getBoundingClientRect().top - box.getBoundingClientRect().top - offset;
+	}
+
 	function flash(r: HTMLElement) {
-		box.scrollTop += r.getBoundingClientRect().top - box.getBoundingClientRect().top - 40;
+		scrollToChange(r);
 		for (const td of r.querySelectorAll('td')) {
 			td.style.outline = '1px solid #fff5';
 			setTimeout(() => (td.style.outline = ''), 800);

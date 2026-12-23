@@ -4,6 +4,9 @@ const { folderOf, startFolder } = require('./agent-folder');
 
 const SCROLLBACK_MAX = 120000;
 const SCROLLBACK_KEEP = 100000;
+// Flow control: unsent output (bytes) at which a pty is paused, and below which it is read again.
+const FLOW_HIGH = 512 * 1024;
+const FLOW_LOW = 128 * 1024;
 
 const GIT_BASH_PATHS = ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe'];
 const findGitBash = (exists = fs.existsSync) => GIT_BASH_PATHS.find(p => exists(p));
@@ -15,20 +18,32 @@ const findGitBash = (exists = fs.existsSync) => GIT_BASH_PATHS.find(p => exists(
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 const resumeArgs = (resume, resumeFlag, continueFlag) =>
   resume === '__last__' ? ` ${continueFlag}` : (resume && SAFE_ID.test(resume) ? ` ${resumeFlag} ${resume}` : '');
-// yoloFlag: runs the CLI without permission prompts; only where a CLI has one here is `yolo` honoured.
-const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '', extra = () => '') => ({
-  id, name, icon, probe: cmd,
-  launch: ({ resume, yolo, mcp, ps = 'pwsh.exe' } = {}) => ({ file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${extra(mcp && `'${mcp.replace(/'/g, "''")}'`)}${resumeArgs(resume, resumeFlag, continueFlag)}`] }),
-  launchUnix: ({ resume, yolo, mcp, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${extra(mcp && `'${mcp.replace(/'/g, "'\\''")}'`)}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
-});
 // Hearth's MCP server (questions on a page, mcp.js), for this run of the CLI only: its configuration
-// is not touched. file: the quoted --mcp-config file. Showing questions needs no permission prompt.
-const hearthMcp = file => (file ? ` --mcp-config ${file} --allowedTools mcp__hearth__ask_user` : '');
+// is not touched. file: the --mcp-config file. Showing questions needs no permission prompt.
+const hearthMcp = file => ['--mcp-config', file, '--allowedTools', 'mcp__hearth__ask_user'];
+// yoloFlag: runs the CLI without permission prompts; only where a CLI has one here is `yolo` honoured.
+const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '', always = '', hearthTools = false) => ({
+  id, name, icon, probe: cmd,
+  // via 'cmd': in cmd, which starts much faster than PowerShell; the tab is a cmd after the CLI ends.
+  launch: ({ resume, yolo, mcp, ps = 'pwsh.exe', via } = {}) => {
+    const head = `${cmd}${always}${yolo && yoloFlag ? ' ' + yoloFlag : ''}`, tail = resumeArgs(resume, resumeFlag, continueFlag);
+    const file = hearthTools ? mcp : '';
+    // For cmd the file is an argument of its own: node-pty quotes it, cmd does not read \" inside one.
+    if (via === 'cmd') return { file: 'cmd.exe', args: ['/k', ...(file ? [...head.split(' '), ...hearthMcp(file), ...tail.split(' ').filter(Boolean)] : [head + tail])] };
+    const tools = file ? ' ' + hearthMcp(`'${file.replace(/'/g, "''")}'`).join(' ') : '';
+    return { file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${head}${tools}${tail}`] };
+  },
+  launchUnix: ({ resume, yolo, mcp, sh } = {}) => {
+    const tools = hearthTools && mcp ? ' ' + hearthMcp(`'${mcp.replace(/'/g, "'\\''")}'`).join(' ') : '';
+    return { file: sh, args: ['-ilc', `echo; ${cmd}${always}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${tools}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] };
+  },
+});
 const AGENT_DEFS = [
-  cliShell('claude', 'Claude Code', '✦', 'claude', '--resume', '--continue', '', hearthMcp),
+  cliShell('claude', 'Claude Code', '✦', 'claude', '--resume', '--continue', '', '', true),
   cliShell('agy', 'Antigravity (agy)', '✦', 'agy', '--conversation', '--continue'),
   cliShell('copilot', 'GitHub Copilot', '⬡', 'copilot', '--resume', '--continue', '--yolo'),
-  cliShell('codex', 'OpenAI Codex', '◎', 'codex', 'resume', 'resume --last'),
+  // Without its shared background server: hooks run in that server, which does not know the tab.
+  cliShell('codex', 'OpenAI Codex', '◎', 'codex', 'resume', 'resume --last', '', ' --no-daemon'),
   cliShell('opencode', 'OpenCode', '◇', 'opencode', '--session', '--continue'),
 ];
 const SHELL_DEFS = [
@@ -66,7 +81,7 @@ const winPowerShell = ({ env = process.env, exists = fs.existsSync } = {}) => {
   return exists(pf + '\\PowerShell\\7\\pwsh.exe') ? pf + '\\PowerShell\\7\\pwsh.exe' : 'powershell.exe';
 };
 
-function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', yolo = false, mcp = '', env = process.env } = {}) {
+function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', yolo = false, mcp = '', via = '', env = process.env } = {}) {
   if (platform !== 'win32') {
     // A shell that is not installed (e.g. pwsh asked for by a tab from Windows) falls back to the login shell.
     // AI CLIs are not checked: the shell then says "command not found", which is the useful message.
@@ -76,20 +91,17 @@ function resolveShell(id, { platform = process.platform, exists = fs.existsSync,
     return def.launchUnix ? def.launchUnix(ctx) : def.launch(ctx);
   }
   const def = SHELL_DEFS.find(d => d.id === (id || 'pwsh')) || SHELL_DEFS[0];
-  return def.launch({ exists, resume, yolo, mcp, ps: winPowerShell({ env, exists }) });
+  return def.launch({ exists, resume, yolo, mcp, via, ps: winPowerShell({ env, exists }) });
 }
 
 async function listShells({ platform = process.platform, exists = fs.existsSync, has, env = process.env }) {
   const defs = platform === 'win32' ? SHELL_DEFS : UNIX_SHELL_DEFS;
-  const out = [];
-  for (const d of defs) {
-    const ok = d.probe === null || (d.alsoOk && d.alsoOk({ exists })) || await has(d.probe);
-    if (ok) out.push({ id: d.id, name: typeof d.name === 'function' ? d.name({ env, exists }) : d.name, icon: d.icon });
-  }
-  return out;
+  // All probes at once: each is a process of its own (where/which).
+  const ok = await Promise.all(defs.map(async d => d.probe === null || !!(d.alsoOk && d.alsoOk({ exists })) || has(d.probe)));
+  return defs.filter((_, i) => ok[i]).map(d => ({ id: d.id, name: typeof d.name === 'function' ? d.name({ env, exists }) : d.name, icon: d.icon }));
 }
 
-function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env, hookEnv = () => ({}), mcpConfig = () => '' }) {
+function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env, hookEnv = () => ({}), startMode = () => '', mcpConfig = () => '' }) {
   const sessions = new Map();
   // Ids of question sets; a restart of the server must not reuse one a window still shows.
   let asked = Date.now();
@@ -113,9 +125,43 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     sess.repaint = setTimeout(() => size(sess.rows), 100);
   }
 
+  // Ends a pty. On Windows node-pty asks a helper process for the console's processes and closes the
+  // console right away, so the helper failed ("AttachConsole failed") and they were not ended. So: list
+  // them first, close after. A helper that does not answer does not hold the close up for long.
+  function close(term) {
+    const agent = term._agent;
+    if (!agent?._useConpty || agent._useConptyDll || !agent.innerPid) return term.kill();
+    const list = agent._getConsoleProcessList();
+    agent._getConsoleProcessList = () => list; // what node-pty's own kill() then gets
+    let timer;
+    Promise.race([list, new Promise(r => (timer = setTimeout(r, 1000)))]).then(() => {
+      clearTimeout(timer);
+      try { term.kill(); } catch {}
+    });
+  }
+
+  // Output a window has not received yet piles up in the server: over a slow connection a flood would
+  // be shown for long after it ended, Ctrl+C included. So the pty is not read while even the fastest
+  // window is that far behind; the program in it waits. A slower second window does not hold it up.
+  const behind = (sess, limit) => sess.listeners.size > 0 && [...sess.listeners].every(l => (l.pending?.() ?? 0) > limit);
+  function throttle(sess) {
+    if (sess.paused || !behind(sess, FLOW_HIGH)) return;
+    sess.term.pause?.();
+    sess.paused = setInterval(() => {
+      if (behind(sess, FLOW_LOW)) return;
+      unpause(sess);
+    }, 30);
+  }
+  function unpause(sess) {
+    if (!sess.paused) return;
+    clearInterval(sess.paused);
+    sess.paused = null;
+    try { sess.term.resume?.(); } catch {}
+  }
+
   function kill(id) {
     const s = id && sessions.get(id);
-    if (s) { settle(s, { status: 'closed' }); sessions.delete(id); try { s.term.kill(); } catch {} }
+    if (s) { settle(s, { status: 'closed' }); sessions.delete(id); unpause(s); try { close(s.term); } catch {} }
   }
 
   // A session (one pty) can have several windows attached at once, e.g. the desktop app and a
@@ -126,7 +172,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     let sess = id && sessions.get(id);
     if (!sess) {
       const dir = cwd && exists(cwd) ? cwd : homedir();
-      const { file, args } = resolveShell(shell, { platform, exists, resume, yolo, env, mcp: id ? mcpConfig() : '' });
+      const { file, args } = resolveShell(shell, { platform, exists, resume, yolo, env, via: startMode(), mcp: id ? mcpConfig() : '' });
       const ptyEnv = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(id ? hookEnv(id) : {}) };
       delete ptyEnv.NO_COLOR;
       const start = f => spawn(f, args, { name: 'xterm-256color', cols, rows, cwd: dir, env: ptyEnv });
@@ -153,8 +199,10 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
         sess.buf += data;
         if (sess.buf.length > SCROLLBACK_MAX) sess.buf = sess.buf.slice(-SCROLLBACK_KEEP);
         for (const l of sess.listeners) l.data(data);
+        throttle(sess);
       });
       term.onExit(({ exitCode }) => {
+        unpause(sess);
         if (id && sessions.get(id) === sess) sessions.delete(id);
         settle(sess, { status: 'closed' });
         for (const l of sess.listeners) l.exit(exitCode);
@@ -166,6 +214,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (sess.moved && listener.folder) listener.folder(sess.moved);
       if (sess.ask && listener.questions) listener.questions(sess.ask.shown, true);
+      if (sess.conversation !== undefined && listener.conversation) listener.conversation(sess.conversation, sess.conversationCli);
       // bg: a window that only watches this tab (its page is open in another window). It neither
       // sets the size nor makes the program draw again: it connects anew once it shows the tab.
       if (!bg) {
@@ -184,7 +233,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       },
       detach() {
         s.listeners.delete(listener);
-        if (!id) { try { s.term.kill(); } catch {} }
+        if (!id) { try { close(s.term); } catch {} }
       },
     };
   }
@@ -234,12 +283,21 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     open.resolve(result);
   }
 
+  // The AI CLI's conversation, from a hook event ('' = none to resume): the windows save it with the tab.
+  function converse(id, conversation, cli) {
+    const s = id && sessions.get(id);
+    if (!s || nested(s, cli)) return;
+    s.conversation = conversation;
+    s.conversationCli = cli;
+    for (const l of s.listeners) if (l.conversation) l.conversation(conversation, cli);
+  }
+
   // Tells the attached windows the pty's size, except the one that set it.
   function announceSize(sess, except) {
     for (const l of sess.listeners) if (l !== except && l.resize) l.resize({ cols: sess.cols, rows: sess.rows });
   }
 
-  return { attach, kill, setState, follow, ask };
+  return { attach, kill, setState, follow, converse, ask };
 }
 
 module.exports = { createPtySessions, resolveShell, listShells, findGitBash, loginShell, winPowerShell };

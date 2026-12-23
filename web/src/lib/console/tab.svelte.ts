@@ -42,6 +42,8 @@ export type TabMeta = {
 	unread?: boolean;
 	doneAt?: number;
 	resume?: string;
+	/** Its AI CLI reported a new conversation without a prompt: nothing to resume. */
+	blank?: boolean;
 	/** The AI CLI was started without permission prompts. */
 	yolo?: boolean;
 	/** Folder of the section the tab moved to with its AI CLI ('' = the one it was started in). */
@@ -91,6 +93,7 @@ export class Tab {
 	/** Seconds of the current run, while working. */
 	runSec = $state(0);
 	resume: string;
+	blank = false;
 	readonly yolo: boolean;
 	/** Open questions of the AI CLI, and what the user has typed so far. */
 	ask = $state.raw<Ask | null>(null);
@@ -131,9 +134,11 @@ export class Tab {
 		this.unread = !!m.unread;
 		this.doneAt = m.doneAt || 0;
 		this.resume = m.resume || '';
+		this.blank = !!m.blank;
 		this.yolo = !!m.yolo;
 		// A restored AI CLI tab picks up its last session when its pty is gone.
-		this.#autoResume = restored && !this.resume && this.kind ? '__last__' : '';
+		// Not for a blank one: the folder's last conversation is then another tab's or an older one.
+		this.#autoResume = restored && !this.resume && !this.blank && this.kind ? '__last__' : '';
 
 		this.el = document.createElement('div');
 		this.el.className = 'pane';
@@ -171,7 +176,7 @@ export class Tab {
 	}
 
 	get meta(): TabMeta {
-		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, moved: this.moved, yolo: this.yolo };
+		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, blank: this.blank, moved: this.moved, yolo: this.yolo };
 	}
 
 	/** Takes over what another window saved about this tab. */
@@ -183,11 +188,15 @@ export class Tab {
 		this.unread = !!m.unread;
 		this.doneAt = m.doneAt || 0;
 		this.resume = m.resume || '';
+		this.blank = !!m.blank;
 	}
 
 	#setKind(k: string) {
 		if (this.kind === k) return;
 		this.kind = k;
+		// The conversation belonged to the CLI before.
+		this.resume = '';
+		this.blank = false;
 		this.#kindAt = Date.now();
 		this.#host.saveMeta();
 	}
@@ -377,11 +386,11 @@ export class Tab {
 	reconnect() {
 		if (!this.lost || this.status === 'conn') return;
 		// Should the server be gone, an AI CLI picks up its session, as after a reload.
-		if (isAgent(this.kind) && !this.resume) this.#autoResume = '__last__';
+		if (isAgent(this.kind) && !this.resume) this.#autoResume = this.blank ? '' : '__last__';
 		this.connect();
 	}
 
-	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean; ask?: Ask | null }) {
+	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean; ask?: Ask | null; conversation?: string }) {
 		const fits = (m.cols || 0) > 20 && (m.rows || 0) > 5;
 		if (m.type === 'resize') {
 			if (fits)
@@ -417,6 +426,8 @@ export class Tab {
 		} else if (m.type === 'state') {
 			// The hook names its CLI: nothing to guess.
 			if (isAgent(m.cli)) this.#setKind(m.cli);
+			// Its hooks run, so they are trusted: the hint about that is not needed (any more).
+			if (m.cli === 'codex' && settings.get('codexHooksOk') !== '1') settings.set('codexHooksOk', '1');
 			this.#onState(m.state || '', !!m.replay);
 		} else if (m.type === 'questions') {
 			const ask = m.ask || null;
@@ -424,6 +435,14 @@ export class Tab {
 			if (ask?.id !== this.ask?.id) this.drafts = ask ? ask.questions.map(() => '') : [];
 			this.ask = ask;
 			if (ask && !m.replay) this.#host.notify(this, t.notify_questions());
+		} else if (m.type === 'conversation') {
+			// What a restart, or a start after the server was gone, resumes.
+			const id = m.conversation || '';
+			if (m.cli === this.kind && (this.resume !== id || this.blank !== !id)) {
+				this.resume = id;
+				this.blank = !id;
+				this.#host.saveMeta();
+			}
 		} else if (m.type === 'folder') {
 			this.#host.follow(this, m.dir!, !!m.create);
 		} else if (m.type === 'data') {
@@ -478,6 +497,8 @@ export class Tab {
 	restart() {
 		this.kind = isAgent(this.shell) ? this.shell : '';
 		this.moved = '';
+		// A shell tab starts its shell again, not the CLI typed into it.
+		if (!isAgent(this.shell)) this.resume = '';
 		this.lost = false;
 		this.#keys.reset();
 		this.term.reset();
