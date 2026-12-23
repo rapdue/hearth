@@ -22,7 +22,8 @@ browser tab, and comes back after a restart.
   Antigravity report working, waiting and done themselves (Hearth asks when one is first opened,
   before it adds hooks to its configuration); otherwise Hearth judges by the terminal output.
   With *Auto move session to new folder* (off by default, needs the hooks) a tab follows its AI CLI to the
-  section of the folder or worktree it works in.
+  section of the folder or worktree it works in. A section opened that way closes again with its last
+  tab, and a section without tabs closes when its folder is deleted.
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.
 - **Sections and pages.** Colors, renaming, fixed / A–Z / last-finished order, collapse all; pages

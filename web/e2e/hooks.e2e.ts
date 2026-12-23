@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { demoRepo, saveSettings, tempDir, terminalText, typeInTerminal } from './helpers';
 
@@ -32,7 +33,7 @@ const reportFolder = (cwd: string) =>
 test('auto move: off by default; on, the tab follows the folder of its AI CLI', async ({ page, request }) => {
 	const home = tempDir('home');
 	const repo = demoRepo().dir;
-	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consolePages: null, consoleSecPage: null, autoMove: null, homeDir: home });
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleSecAuto: null, consolePages: null, consoleSecPage: null, autoMove: null, homeDir: home });
 	await page.goto('/');
 	await expect(page.locator('[data-st]')).toHaveText('TTY active');
 
@@ -50,10 +51,26 @@ test('auto move: off by default; on, the tab follows the folder of its AI CLI', 
 	await page.reload();
 	await expect(page.locator('.grp').nth(1).locator('[data-id]')).toHaveCount(1);
 
+	// The CLI goes back: the tab returns, and the section opened for it closes.
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await typeInTerminal(page, reportFolder(home));
+	await expect(page.locator('.grp')).toHaveCount(1);
+	await expect(page.locator('.grp [data-id]')).toHaveCount(1);
+	await typeInTerminal(page, reportFolder(repo));
+	await expect(page.locator('.grp')).toHaveCount(2);
+
 	// Switched off again: the tab is shown where it was started.
 	await saveSettings(request, { autoMove: '0' });
 	await page.reload();
 	await expect(page.locator('.grp').nth(0).locator('[data-id]')).toHaveCount(1);
+});
+
+test('a section without tabs closes when its folder is deleted', async ({ page, request }) => {
+	const home = tempDir('home'), kept = tempDir('kept'), gone = tempDir('gone');
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: JSON.stringify([kept, gone]), consoleSecAuto: null, consolePages: null, consoleSecPage: null, homeDir: home });
+	fs.rmdirSync(gone);
+	await page.goto('/');
+	await expect(page.locator('.grp [data-files]')).toHaveText([kept, home]);
 });
 
 test('opening an AI CLI for the first time asks about its hooks, once', async ({ page, request }) => {
