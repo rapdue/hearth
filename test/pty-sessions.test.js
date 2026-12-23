@@ -249,56 +249,11 @@ test('converse: told to the attached windows, and to one that attaches later', (
   assert.deepEqual(told, [['abc', 'claude'], ['abc', 'claude']]);
 });
 
-const spareSetup = mode => {
-  const pty = createFakePty(), files = [];
-  const sessions = createPtySessions({ spawn: pty.spawn, exists: () => true, homedir: () => '/home', platform: 'win32', env: {}, startMode: () => mode.value, hookEnv: id => ({ HEARTH_TAB: id }), writeFile: (file, text) => files.push({ file, order: JSON.parse(text) }) });
-  return { pty, sessions, files };
-};
-
 test('start via cmd: AI CLIs run in cmd, plain PowerShell tabs stay', () => {
-  const { pty, sessions } = spareSetup({ value: 'cmd' });
+  const pty = createFakePty();
+  const sessions = createPtySessions({ spawn: pty.spawn, exists: () => true, homedir: () => '/home', platform: 'win32', env: {}, startMode: () => 'cmd' });
   sessions.attach(opts({ shell: 'claude', resume: 'abc' }), createListener());
   sessions.attach(opts({ id: 't2' }), createListener());
   assert.deepEqual([pty.spawned[0].file, pty.spawned[0].args], ['cmd.exe', ['/k', 'claude --resume abc']]);
   assert.match(pty.spawned[1].file, /pwsh|powershell/);
-});
-
-test('spare: the next tab takes it and gets folder, environment and command', () => {
-  const mode = { value: 'spare' };
-  const { pty, sessions, files } = spareSetup(mode);
-  sessions.refreshSpare();
-  assert.equal(pty.spawned.length, 1);
-  sessions.attach(opts({ shell: 'claude', cwd: '/work' }), createListener());
-  assert.equal(pty.spawned.length, 1, 'no new process for the tab');
-  assert.deepEqual(files[0].order, { dir: '/work', cmd: 'claude', env: { HEARTH_TAB: 't1' } });
-  assert.equal(files[0].file, pty.spawned[0].opts.env.HEARTH_SPARE);
-  assert.deepEqual(pty.spawned[0].written, ['\x1b[24;8~']);
-  mode.value = '';
-  sessions.refreshSpare();
-});
-
-test('spare: cmd tabs leave it alone; switching the setting off ends it', () => {
-  const mode = { value: 'spare' };
-  const { pty, sessions } = spareSetup(mode);
-  sessions.refreshSpare();
-  sessions.attach(opts({ shell: 'cmd' }), createListener());
-  assert.equal(pty.spawned.length, 2);
-  mode.value = '';
-  sessions.refreshSpare();
-  assert.equal(pty.spawned[0].killed, true);
-});
-
-test('spare: the next one starts 2 s after one is taken; switching off ends it at once', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const mode = { value: 'spare' };
-  const { pty, sessions } = spareSetup(mode);
-  sessions.refreshSpare();
-  for (const id of ['a', 'b']) {
-    sessions.attach(opts({ id }), createListener());
-    t.mock.timers.tick(2000);
-  }
-  assert.equal(pty.spawned.length, 3, 'two tabs, each took one, one in reserve');
-  mode.value = 'cmd';
-  sessions.refreshSpare();
-  assert.deepEqual(pty.spawned.map(t => t.killed), [false, false, true]);
 });

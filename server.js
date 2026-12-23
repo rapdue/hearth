@@ -130,7 +130,6 @@ const api = {
   savesettings(p) {
     const out = getStore().saveSettings(p);
     if (p.set && ('agentHooks' in p.set || 'agentHooksCli' in p.set)) syncAgentHooks();
-    if (p.set && 'shellStart' in p.set) ptySessions.refreshSpare();
     return out;
   },
   // Desktop app only (its server has a token): open or close browser access.
@@ -897,7 +896,6 @@ async function start(port = PORT, host = HOST, { token = null, id = process.env.
     if (!app) instance.updateLock(dataDir(), id, process.pid, { port: p });
     hookUrl = `http://${['0.0.0.0', '::'].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${p}/api/agentstate`;
     syncAgentHooks();
-    ptySessions.refreshSpare();
     try { adoptOldTabs(id); } catch {}
     return p;
   } catch (e) { instance.releaseLock(dataDir(), id, process.pid); throw e; }

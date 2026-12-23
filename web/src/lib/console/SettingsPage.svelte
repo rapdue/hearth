@@ -206,7 +206,6 @@
 						<select class="{sel} mt-1 w-full !max-w-none" value={settings.get('shellStart') || ''} onchange={(e) => settings.set('shellStart', e.currentTarget.value)} data-shell-start>
 							<option value="">{t.shell_start_pwsh()}</option>
 							<option value="cmd">{t.shell_start_cmd()}</option>
-							<option value="spare">{t.shell_start_spare()}</option>
 						</select>
 					</div>
 				{/if}
