@@ -2,7 +2,7 @@
 
 ## Vor dem Merge
 - [x] Playwright-E2E-Tests laufen lassen (auch die Git-Ansicht)
-- [ ] Desktop-App ausprobieren (bisher nur im Browser getestet)
+- [x] Desktop-App geprüft (offen: Resume bei Copilot und agy)
 - [x] README um die neuen Funktionen ergänzen
 
 ## Später
