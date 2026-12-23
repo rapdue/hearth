@@ -47,6 +47,12 @@ test('listShells offers only installed shells, in table order', async () => {
   assert.deepEqual(list[0], { id: 'pwsh', name: 'PowerShell (pwsh)', icon: '>_' });
 });
 
+test('listShells probes all shells at once', async () => {
+  let running = 0, most = 0;
+  await listShells({ ...win, has: async () => { most = Math.max(most, ++running); await new Promise(r => setImmediate(r)); running--; return true; } });
+  assert.ok(most > 1);
+});
+
 test('listShells counts Git Bash as present via file even without bash.exe on PATH', async () => {
   const list = await listShells({ platform: 'win32', exists: () => true, has: async () => false });
   assert.ok(list.some(s => s.id === 'bash'));

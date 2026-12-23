@@ -18,9 +18,12 @@ const { nativePath, claudeDirToPath } = require('./paths');
 const WIN = process.platform === 'win32';
 // The desktop app may have been started with an old PATH (tools installed since login): see win-path.js.
 // It is read again (at most every 10 s) before looking for shells and AI CLIs, so a tool installed
-// while Hearth runs is found without a restart.
-let pathAt = 0;
-const freshPath = () => { if (WIN && Date.now() - pathAt > 10000) { pathAt = Date.now(); require('./win-path').refreshWinPath(); } };
+// while Hearth runs is found without a restart. Await it: callers within the 10 s share one read.
+let pathAt = 0, pathRead = Promise.resolve();
+const freshPath = () => {
+  if (WIN && Date.now() - pathAt > 10000) { pathAt = Date.now(); pathRead = require('./win-path').refreshWinPath(); }
+  return pathRead;
+};
 freshPath();
 const DEFAULT_SHELL = WIN ? 'pwsh' : 'shell';
 const LOCAL_BIN_PATH = `; $b = "$HOME\\.local\\bin"; $u = [Environment]::GetEnvironmentVariable('Path', 'User'); if ((Test-Path $b) -and ";$u;" -notlike "*;$b;*") { [Environment]::SetEnvironmentVariable('Path', ($u.TrimEnd(';') + ";$b"), 'User'); $env:Path += ";$b"; "Added $b to your PATH" }`;
@@ -331,7 +334,7 @@ const api = {
     return { ok: true, via: 'url', url };
   },
   async shells() {
-    freshPath();
+    await freshPath();
     return listShells({ has: hasCmd });
   },
   // The Claude Code and Antigravity installers put the CLI in ~\.local\bin but only print a hint when
@@ -339,7 +342,7 @@ const api = {
   // Other AI coding CLIs, only reported as installed or not (no tab support).
   // install: a command (PowerShell on Windows, sh elsewhere) the UI types into a new tab for the user to confirm with Enter.
   async aiclis() {
-    freshPath();
+    await freshPath();
     const has = hasCmd;
     // main: one of the five AI CLIs Hearth opens tabs for (the settings list them on their own).
     const main = [
@@ -376,7 +379,7 @@ const api = {
   // (the newest versions come from the npm registry); refresh=1 checks again.
   async cliversions(q) {
     if (!q.refresh && cliVersionCache.at > Date.now() - 3600e3) return cliVersionCache.val;
-    freshPath();
+    await freshPath();
     const cmds = (await Promise.all(CLI_VERSIONS.map(async d => (await hasCmd(d.cmd)) ? d.cmd : ''))).filter(Boolean);
     const run = cmd => new Promise((res, rej) => execFile(WIN ? `${cmd} --version` : cmd, WIN ? [] : ['--version'], { timeout: 15000, shell: WIN, windowsHide: true, env: { ...process.env, NO_COLOR: '1' } },
       (err, out, errOut) => err && !out ? rej(err) : res(out || errOut)));
@@ -888,6 +891,7 @@ async function start(port = PORT, host = HOST, { token = null, id = process.env.
   if (holder) { const e = new Error(`Hearth with the id "${id}" is already running (PID ${holder.pid}${holder.app ? ', desktop app' : ''})`); e.code = 'EHEARTHRUNNING'; e.holder = holder; throw e; }
   process.on('exit', () => instance.releaseLock(dataDir(), id, process.pid));
   try {
+    await freshPath();
     const p = await listen(server, port, host, true);
     if (!app) instance.updateLock(dataDir(), id, process.pid, { port: p });
     hookUrl = `http://${['0.0.0.0', '::'].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${p}/api/agentstate`;
