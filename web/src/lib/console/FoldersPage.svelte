@@ -58,7 +58,7 @@
 	onMount(() => {
 		load();
 		input.focus();
-		const id = setInterval(autoRefresh, 3000);
+		const id = setInterval(autoRefresh, 5000);
 		return () => clearInterval(id);
 	});
 
