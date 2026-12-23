@@ -4,6 +4,9 @@ const { folderOf, startFolder } = require('./agent-folder');
 
 const SCROLLBACK_MAX = 120000;
 const SCROLLBACK_KEEP = 100000;
+// Flow control: unsent output (bytes) at which a pty is paused, and below which it is read again.
+const FLOW_HIGH = 512 * 1024;
+const FLOW_LOW = 128 * 1024;
 
 const GIT_BASH_PATHS = ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe'];
 const findGitBash = (exists = fs.existsSync) => GIT_BASH_PATHS.find(p => exists(p));
@@ -124,9 +127,28 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     });
   }
 
+  // Output a window has not received yet piles up in the server: over a slow connection a flood would
+  // be shown for long after it ended, Ctrl+C included. So the pty is not read while even the fastest
+  // window is that far behind; the program in it waits. A slower second window does not hold it up.
+  const behind = (sess, limit) => sess.listeners.size > 0 && [...sess.listeners].every(l => (l.pending?.() ?? 0) > limit);
+  function throttle(sess) {
+    if (sess.paused || !behind(sess, FLOW_HIGH)) return;
+    sess.term.pause?.();
+    sess.paused = setInterval(() => {
+      if (behind(sess, FLOW_LOW)) return;
+      unpause(sess);
+    }, 30);
+  }
+  function unpause(sess) {
+    if (!sess.paused) return;
+    clearInterval(sess.paused);
+    sess.paused = null;
+    try { sess.term.resume?.(); } catch {}
+  }
+
   function kill(id) {
     const s = id && sessions.get(id);
-    if (s) { sessions.delete(id); try { close(s.term); } catch {} }
+    if (s) { sessions.delete(id); unpause(s); try { close(s.term); } catch {} }
   }
 
   // A session (one pty) can have several windows attached at once, e.g. the desktop app and a
@@ -164,8 +186,10 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
         sess.buf += data;
         if (sess.buf.length > SCROLLBACK_MAX) sess.buf = sess.buf.slice(-SCROLLBACK_KEEP);
         for (const l of sess.listeners) l.data(data);
+        throttle(sess);
       });
       term.onExit(({ exitCode }) => {
+        unpause(sess);
         if (id && sessions.get(id) === sess) sessions.delete(id);
         for (const l of sess.listeners) l.exit(exitCode);
       });

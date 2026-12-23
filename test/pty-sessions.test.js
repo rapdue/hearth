@@ -274,3 +274,26 @@ test('closing a ConPTY: the console is closed only once its processes are listed
   await new Promise(r => setImmediate(r));
   assert.deepEqual(calls, ['list', 'close']);
 });
+
+test('flow control: the pty pauses while every window is behind, and reads on once one caught up', async () => {
+  const calls = [], wait = () => new Promise(r => setTimeout(r, 120));
+  let emit;
+  const term = { onData: f => (emit = f), onExit() {}, kill() {}, pause: () => calls.push('pause'), resume: () => calls.push('resume') };
+  const sessions = createPtySessions({ spawn: () => term, exists: () => true, homedir: () => '/home', env: {} });
+  let slow = 0, fast = 0;
+  const a = sessions.attach(opts(), { ...createListener(), pending: () => slow });
+  const b = sessions.attach(opts(), { ...createListener(), pending: () => fast });
+  slow = 2e6; emit('x');
+  assert.deepEqual(calls, []); // the other window keeps up
+  fast = 2e6; emit('x');
+  await wait();
+  assert.deepEqual(calls, ['pause']);
+  fast = 0;
+  await wait();
+  assert.deepEqual(calls, ['pause', 'resume']);
+  // The last window leaving never leaves the program stopped.
+  fast = 2e6; emit('x');
+  a.detach(); b.detach();
+  await wait();
+  assert.deepEqual(calls, ['pause', 'resume', 'pause', 'resume']);
+});

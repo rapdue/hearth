@@ -844,6 +844,7 @@ wss.on('connection', (ws, req) => {
     resize: m => send({ type: 'resize', ...m }),
     data: (data, replay) => send(replay ? { type: 'data', data, replay: true } : { type: 'data', data }),
     exit: code => send({ type: 'exit', code }),
+    pending: () => (ws.readyState === 1 ? ws.bufferedAmount : 0),
     state: (state, replay, cli) => send({ type: 'state', state, replay, cli }),
     folder: ({ dir, create }) => send({ type: 'folder', dir, create }),
     conversation: (conversation, cli) => send({ type: 'conversation', conversation, cli }),
