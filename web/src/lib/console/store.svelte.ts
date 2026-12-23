@@ -55,6 +55,8 @@ class ConsoleStore implements TabHost {
 	gitRepo = $state('');
 	/** Folder shown in the file view ('' = none). */
 	filesDir = $state('');
+	/** Tab whose questions are shown in place of its terminal ('' = none). */
+	askOpen = $state('');
 	query = $state('');
 	/** Section or tab being renamed in place. */
 	renaming = $state<{ kind: 'tab' | 'grp'; id: string } | null>(null);
@@ -526,6 +528,16 @@ class ConsoleStore implements TabHost {
 			} else this.act = null;
 		}
 		this.saveMeta();
+	}
+
+	openAsk(id: string) {
+		this.selectTab(id);
+		if (this.act === id) this.askOpen = id;
+	}
+
+	closeAsk() {
+		this.askOpen = '';
+		requestAnimationFrame(() => this.cur?.term.focus());
 	}
 
 	restartTab() {

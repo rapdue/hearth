@@ -24,6 +24,10 @@ browser tab, and comes back after a restart.
   With *Auto move session to new folder* (off by default, needs the hooks) a tab follows its AI CLI to the
   section of the folder or worktree it works in. A section opened that way closes again with its last
   tab, and a section without tabs closes when its folder is deleted.
+- **Questions on a page.** Tell Claude Code to *ask me in Hearth*: its questions, each with a
+  recommended answer, show on a page of the tab instead of the terminal, and the answers go back to
+  the session when you submit them. Only for Claude Code tabs opened by Hearth, which gets the tool
+  through `--mcp-config`; its configuration is not changed.
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.
 - **Sections and pages.** Colors, renaming, fixed / A–Z / last-finished order, collapse all; pages

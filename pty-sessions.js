@@ -16,13 +16,16 @@ const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 const resumeArgs = (resume, resumeFlag, continueFlag) =>
   resume === '__last__' ? ` ${continueFlag}` : (resume && SAFE_ID.test(resume) ? ` ${resumeFlag} ${resume}` : '');
 // yoloFlag: runs the CLI without permission prompts; only where a CLI has one here is `yolo` honoured.
-const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '') => ({
+const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '', extra = () => '') => ({
   id, name, icon, probe: cmd,
-  launch: ({ resume, yolo, ps = 'pwsh.exe' } = {}) => ({ file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}`] }),
-  launchUnix: ({ resume, yolo, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
+  launch: ({ resume, yolo, mcp, ps = 'pwsh.exe' } = {}) => ({ file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${extra(mcp && `'${mcp.replace(/'/g, "''")}'`)}${resumeArgs(resume, resumeFlag, continueFlag)}`] }),
+  launchUnix: ({ resume, yolo, mcp, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${extra(mcp && `'${mcp.replace(/'/g, "'\\''")}'`)}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
 });
+// Hearth's MCP server (questions on a page, mcp.js), for this run of the CLI only: its configuration
+// is not touched. file: the quoted --mcp-config file. Showing questions needs no permission prompt.
+const hearthMcp = file => (file ? ` --mcp-config ${file} --allowedTools mcp__hearth__ask_user` : '');
 const AGENT_DEFS = [
-  cliShell('claude', 'Claude Code', '✦', 'claude'),
+  cliShell('claude', 'Claude Code', '✦', 'claude', '--resume', '--continue', '', hearthMcp),
   cliShell('agy', 'Antigravity (agy)', '✦', 'agy', '--conversation', '--continue'),
   cliShell('copilot', 'GitHub Copilot', '⬡', 'copilot', '--resume', '--continue', '--yolo'),
   cliShell('codex', 'OpenAI Codex', '◎', 'codex', 'resume', 'resume --last'),
@@ -63,17 +66,17 @@ const winPowerShell = ({ env = process.env, exists = fs.existsSync } = {}) => {
   return exists(pf + '\\PowerShell\\7\\pwsh.exe') ? pf + '\\PowerShell\\7\\pwsh.exe' : 'powershell.exe';
 };
 
-function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', yolo = false, env = process.env } = {}) {
+function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', yolo = false, mcp = '', env = process.env } = {}) {
   if (platform !== 'win32') {
     // A shell that is not installed (e.g. pwsh asked for by a tab from Windows) falls back to the login shell.
     // AI CLIs are not checked: the shell then says "command not found", which is the useful message.
     let def = UNIX_SHELL_DEFS.find(d => d.id === id) || UNIX_SHELL_DEFS[0];
     if (!def.launchUnix && def.probe && !onPath(def.probe, { env, exists })) def = UNIX_SHELL_DEFS[0];
-    const ctx = { exists, env, resume, yolo, sh: loginShell({ env, exists }) };
+    const ctx = { exists, env, resume, yolo, mcp, sh: loginShell({ env, exists }) };
     return def.launchUnix ? def.launchUnix(ctx) : def.launch(ctx);
   }
   const def = SHELL_DEFS.find(d => d.id === (id || 'pwsh')) || SHELL_DEFS[0];
-  return def.launch({ exists, resume, yolo, ps: winPowerShell({ env, exists }) });
+  return def.launch({ exists, resume, yolo, mcp, ps: winPowerShell({ env, exists }) });
 }
 
 async function listShells({ platform = process.platform, exists = fs.existsSync, has, env = process.env }) {
@@ -86,8 +89,10 @@ async function listShells({ platform = process.platform, exists = fs.existsSync,
   return out;
 }
 
-function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env, hookEnv = () => ({}) }) {
+function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env, hookEnv = () => ({}), mcpConfig = () => '' }) {
   const sessions = new Map();
+  // Ids of question sets; a restart of the server must not reuse one a window still shows.
+  let asked = Date.now();
 
   function resizeIfValid(sess, cols, rows) {
     if (cols > 25 && rows > 5 && (cols !== sess.cols || rows !== sess.rows)) {
@@ -110,7 +115,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
 
   function kill(id) {
     const s = id && sessions.get(id);
-    if (s) { sessions.delete(id); try { s.term.kill(); } catch {} }
+    if (s) { settle(s, { status: 'closed' }); sessions.delete(id); try { s.term.kill(); } catch {} }
   }
 
   // A session (one pty) can have several windows attached at once, e.g. the desktop app and a
@@ -121,7 +126,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     let sess = id && sessions.get(id);
     if (!sess) {
       const dir = cwd && exists(cwd) ? cwd : homedir();
-      const { file, args } = resolveShell(shell, { platform, exists, resume, yolo, env });
+      const { file, args } = resolveShell(shell, { platform, exists, resume, yolo, env, mcp: id ? mcpConfig() : '' });
       const ptyEnv = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(id ? hookEnv(id) : {}) };
       delete ptyEnv.NO_COLOR;
       const start = f => spawn(f, args, { name: 'xterm-256color', cols, rows, cwd: dir, env: ptyEnv });
@@ -139,7 +144,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
         listener.init({ cols, rows, fresh: true });
         listener.data(`\r\n\x1b[31mCould not start ${file}: ${String(e && e.message || e).trim()}\x1b[0m\r\n`);
         listener.exit(-1);
-        return { write() {}, resize() {}, detach() {} };
+        return { write() {}, resize() {}, answer() {}, detach() {} };
       }
       sess = { term, buf: '', listeners: new Set([listener]), cols, rows, dir };
       if (id) sessions.set(id, sess);
@@ -151,6 +156,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       });
       term.onExit(({ exitCode }) => {
         if (id && sessions.get(id) === sess) sessions.delete(id);
+        settle(sess, { status: 'closed' });
         for (const l of sess.listeners) l.exit(exitCode);
       });
     } else {
@@ -159,6 +165,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       sess.listeners.add(listener);
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (sess.moved && listener.folder) listener.folder(sess.moved);
+      if (sess.ask && listener.questions) listener.questions(sess.ask.shown, true);
       // bg: a window that only watches this tab (its page is open in another window). It neither
       // sets the size nor makes the program draw again: it connects anew once it shows the tab.
       if (!bg) {
@@ -170,6 +177,11 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     return {
       write: data => s.term.write(data),
       resize: (c, r) => { if (resizeIfValid(s, c, r)) announceSize(s, listener); },
+      // The user's answers to the questions askId; null: dismissed.
+      answer(askId, answers) {
+        if (s.ask?.shown.id !== askId) return;
+        settle(s, Array.isArray(answers) ? { answers } : { status: 'dismissed' });
+      },
       detach() {
         s.listeners.delete(listener);
         if (!id) { try { s.term.kill(); } catch {} }
@@ -201,12 +213,33 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     for (const l of s.listeners) if (l.folder) l.folder(moved);
   }
 
+  // Questions of the AI CLI (mcp.js), shown by the windows until answered. One set per tab.
+  // null: no such session.
+  function ask(id, questions) {
+    const s = id && sessions.get(id);
+    if (!s) return null;
+    settle(s, { status: 'replaced' });
+    let resolve;
+    const done = new Promise(r => { resolve = r; });
+    const own = s.ask = { shown: { id: ++asked, questions }, resolve };
+    for (const l of s.listeners) if (l.questions) l.questions(own.shown, false);
+    return { done, cancel: () => { if (s.ask === own) settle(s, { status: 'closed' }); } };
+  }
+
+  function settle(s, result) {
+    const open = s.ask;
+    if (!open) return;
+    s.ask = null;
+    for (const l of s.listeners) if (l.questions) l.questions(null, false);
+    open.resolve(result);
+  }
+
   // Tells the attached windows the pty's size, except the one that set it.
   function announceSize(sess, except) {
     for (const l of sess.listeners) if (l !== except && l.resize) l.resize({ cols: sess.cols, rows: sess.rows });
   }
 
-  return { attach, kill, setState, follow };
+  return { attach, kill, setState, follow, ask };
 }
 
 module.exports = { createPtySessions, resolveShell, listShells, findGitBash, loginShell, winPowerShell };
