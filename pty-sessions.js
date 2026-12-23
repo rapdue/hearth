@@ -109,9 +109,24 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     sess.repaint = setTimeout(() => size(sess.rows), 100);
   }
 
+  // Ends a pty. On Windows node-pty asks a helper process for the console's processes and closes the
+  // console right away, so the helper failed ("AttachConsole failed") and they were not ended. So: list
+  // them first, close after. A helper that does not answer does not hold the close up for long.
+  function close(term) {
+    const agent = term._agent;
+    if (!agent?._useConpty || agent._useConptyDll || !agent.innerPid) return term.kill();
+    const list = agent._getConsoleProcessList();
+    agent._getConsoleProcessList = () => list; // what node-pty's own kill() then gets
+    let timer;
+    Promise.race([list, new Promise(r => (timer = setTimeout(r, 1000)))]).then(() => {
+      clearTimeout(timer);
+      try { term.kill(); } catch {}
+    });
+  }
+
   function kill(id) {
     const s = id && sessions.get(id);
-    if (s) { sessions.delete(id); try { s.term.kill(); } catch {} }
+    if (s) { sessions.delete(id); try { close(s.term); } catch {} }
   }
 
   // A session (one pty) can have several windows attached at once, e.g. the desktop app and a
@@ -174,7 +189,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       resize: (c, r) => { if (resizeIfValid(s, c, r)) announceSize(s, listener); },
       detach() {
         s.listeners.delete(listener);
-        if (!id) { try { s.term.kill(); } catch {} }
+        if (!id) { try { close(s.term); } catch {} }
       },
     };
   }

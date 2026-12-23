@@ -257,3 +257,20 @@ test('start via cmd: AI CLIs run in cmd, plain PowerShell tabs stay', () => {
   assert.deepEqual([pty.spawned[0].file, pty.spawned[0].args], ['cmd.exe', ['/k', 'claude --resume abc']]);
   assert.match(pty.spawned[1].file, /pwsh|powershell/);
 });
+
+// node-pty closes the console at once and lists its processes in a helper: that failed
+// ("AttachConsole failed") as long as the list was not taken first.
+test('closing a ConPTY: the console is closed only once its processes are listed', async () => {
+  const calls = [];
+  let listed;
+  const agent = { _useConpty: true, _useConptyDll: false, innerPid: 42, _getConsoleProcessList: () => { calls.push('list'); return new Promise(r => (listed = r)); } };
+  const term = { _agent: agent, onData() {}, onExit() {}, kill() { calls.push('close'); agent._getConsoleProcessList(); } };
+  const sessions = createPtySessions({ spawn: () => term, exists: () => true, homedir: () => '/home', env: {} });
+  sessions.attach(opts(), createListener());
+  sessions.kill('t1');
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(calls, ['list']);
+  listed([42]);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(calls, ['list', 'close']);
+});
