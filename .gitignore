@@ -4,3 +4,4 @@ dist/
 *.log
 .claude/worktrees/
 test-results/
+temp/
