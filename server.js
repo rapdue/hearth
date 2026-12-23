@@ -10,6 +10,7 @@ const { CLI_VERSIONS, checkVersions } = require('./cli-versions');
 const { openStore, dataDir } = require('./store');
 const { syncHooks, wantedHooks, stateOf, conversationOf } = require('./agent-hooks');
 const instance = require('./instance');
+const zlib = require('zlib');
 const { hostAllowed, originAllowed, parseHosts } = require('./hosts');
 const EXTRA_HOSTS = parseHosts(process.env.HEARTH_HOSTS);
 const { listContainers } = require('./containers');
@@ -73,15 +74,27 @@ function git(cwd, args) {
 const WEB = path.join(__dirname, 'web', 'build');
 const WEB_ROUTES = ['/', '/folders', '/history', '/settings', '/analytics', '/git'];
 const MIME = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
-function sendWeb(res, rel) {
+// Text files go out compressed, which matters over a network; fonts (woff2) and images already are.
+const gzipped = new Map(); // file -> { mtime, data }
+function gzipOf(file) {
+  const mtime = fs.statSync(file).mtimeMs, old = gzipped.get(file);
+  if (old && old.mtime === mtime) return old.data;
+  const data = zlib.gzipSync(fs.readFileSync(file));
+  gzipped.set(file, { mtime, data });
+  return data;
+}
+function sendWeb(req, res, rel) {
   const file = path.resolve(WEB, '.' + rel);
   if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
   const ext = path.extname(file).toLowerCase(), text = /^(\.js|\.css|\.html|\.svg|\.json|\.txt)$/.test(ext);
+  const gzip = text && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   res.writeHead(200, {
     'Content-Type': (MIME[ext] || 'application/octet-stream') + (text ? '; charset=utf-8' : ''),
     'Cache-Control': rel.startsWith('/_app/immutable/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    ...(text ? { Vary: 'Accept-Encoding' } : {}),
+    ...(gzip ? { 'Content-Encoding': 'gzip' } : {}),
   });
-  res.end(fs.readFileSync(file));
+  res.end(gzip ? gzipOf(file) : fs.readFileSync(file));
   return true;
 }
 
@@ -756,9 +769,9 @@ const handler = async (req, res) => {
     }
     catch (e) { send(res, 500, { error: e.message }); }
   } else if (WEB_ROUTES.includes(url.pathname)) {
-    if (!sendWeb(res, '/index.html')) send(res, 500, { error: 'The UI is not built: run npm run web:build' });
+    if (!sendWeb(req, res, '/index.html')) send(res, 500, { error: 'The UI is not built: run npm run web:build' });
   } else if (url.pathname.startsWith('/_app/') || url.pathname === '/favicon.svg' || url.pathname === '/robots.txt') {
-    if (!sendWeb(res, url.pathname)) send(res, 404, { error: 'not found' });
+    if (!sendWeb(req, res, url.pathname)) send(res, 404, { error: 'not found' });
   } else {
     send(res, 404, { error: 'not found' });
   }
