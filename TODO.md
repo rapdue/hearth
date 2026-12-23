@@ -1,9 +1,9 @@
 # TODO
 
 ## Vor dem Merge
-- [ ] Playwright-E2E-Tests laufen lassen (auch die Git-Ansicht)
+- [x] Playwright-E2E-Tests laufen lassen (auch die Git-Ansicht)
 - [ ] Desktop-App ausprobieren (bisher nur im Browser getestet)
-- [ ] README um die neuen Funktionen ergänzen
+- [x] README um die neuen Funktionen ergänzen
 
 ## Später
 - [ ] OpenCode-Hooks: per Plugin in `~/.config/opencode/plugins/`, damit Status und Resume beim Restart gehen.
