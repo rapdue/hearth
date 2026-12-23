@@ -258,7 +258,6 @@ class ConsoleStore implements TabHost {
 			})
 			.catch(() => {});
 		this.fetchPodman();
-		this.fetchAllInfo();
 		this.loadCliVersions();
 		this.loadAppUpdate();
 		setInterval(() => this.loadAppUpdate(), 30 * 60e3);
@@ -266,8 +265,7 @@ class ConsoleStore implements TabHost {
 			setInterval(() => this.flushAiTime(false), 10000),
 			setInterval(() => this.#tick(), 1000),
 			setInterval(() => this.#checkWindows(), 1000),
-			setInterval(() => this.fetchPodman(), 10000),
-			setInterval(() => this.fetchAllInfo(), 8000)
+			setInterval(() => this.fetchPodman(), 10000)
 		);
 		addEventListener('pagehide', this.#onPageHide);
 		addEventListener('online', this.#onWake);
@@ -708,9 +706,6 @@ class ConsoleStore implements TabHost {
 	}
 
 	// ---- background info ----
-	fetchAllInfo() {
-		for (const d of new Set([...this.secs, ...this.tabs.map((t) => t.dir)])) this.fetchInfo(d);
-	}
 	async fetchPodman() {
 		try {
 			const j = await get<{ ok: boolean; byDir?: Record<string, Pod> }>('podman');

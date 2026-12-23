@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Palette from '@lucide/svelte/icons/palette';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import FolderOpen from '@lucide/svelte/icons/folder-symlink';
@@ -25,12 +26,24 @@
 	const col = $derived(con.collapsed.has(g.key));
 	const work = $derived(g.list.some((x) => x.working));
 	const gi = $derived(con.ginfo[g.key]);
+
+	// Git info only for the sections one sees: asked on showing and then every 10 s.
+	const cwd = $derived(g.cwd);
+	const refresh = () => !document.hidden && con.fetchInfo(cwd);
+	$effect(() => {
+		const dir = cwd;
+		untrack(() => con.fetchInfo(dir));
+		const id = setInterval(refresh, 10_000);
+		return () => clearInterval(id);
+	});
 	const pod = $derived(con.podman[g.key.replace(/[\\/]+$/, '')]);
 	const renaming = $derived(con.renaming?.kind === 'grp' && con.renaming.id === g.key);
 	const gitOn = $derived(!!con.gitRepo && con.pk(con.gitRepo) === g.key);
 	const ga = 'flex size-5 cursor-pointer items-center justify-center rounded-md text-dim transition-colors hover:bg-hover-2 hover:text-foreground';
 	const gpi = 'flex size-4 flex-none cursor-pointer items-center justify-center rounded text-dim opacity-40 transition-all group-hover/path:opacity-100 hover:bg-hover-2 hover:text-foreground';
 </script>
+
+<svelte:document onvisibilitychange={refresh} />
 
 <div
 	class={[
