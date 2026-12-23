@@ -182,6 +182,8 @@ export class Tab {
 	#setKind(k: string) {
 		if (this.kind === k) return;
 		this.kind = k;
+		// The conversation belonged to the CLI before.
+		this.resume = '';
 		this.#kindAt = Date.now();
 		this.#host.saveMeta();
 	}
@@ -375,7 +377,7 @@ export class Tab {
 		this.connect();
 	}
 
-	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean }) {
+	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean; conversation?: string }) {
 		const fits = (m.cols || 0) > 20 && (m.rows || 0) > 5;
 		if (m.type === 'resize') {
 			if (fits)
@@ -410,6 +412,12 @@ export class Tab {
 			// The hook names its CLI: nothing to guess.
 			if (isAgent(m.cli)) this.#setKind(m.cli);
 			this.#onState(m.state || '', !!m.replay);
+		} else if (m.type === 'conversation') {
+			// What a restart, or a start after the server was gone, resumes.
+			if (m.cli === this.kind && this.resume !== m.conversation) {
+				this.resume = m.conversation || '';
+				this.#host.saveMeta();
+			}
 		} else if (m.type === 'folder') {
 			this.#host.follow(this, m.dir!, !!m.create);
 		} else if (m.type === 'data') {
@@ -464,6 +472,8 @@ export class Tab {
 	restart() {
 		this.kind = isAgent(this.shell) ? this.shell : '';
 		this.moved = '';
+		// A shell tab starts its shell again, not the CLI typed into it.
+		if (!isAgent(this.shell)) this.resume = '';
 		this.lost = false;
 		this.#keys.reset();
 		this.term.reset();

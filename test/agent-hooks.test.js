@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { syncHooks, wantedHooks, stateOf } = require('../agent-hooks');
+const { syncHooks, wantedHooks, stateOf, conversationOf } = require('../agent-hooks');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'hearth-hooks-'));
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -75,4 +75,18 @@ test('answers per CLI: only those are touched; allowed by name, the folder is cr
   assert.ok(!fs.existsSync(path.join(home, '.copilot', 'hooks', 'hearth.json')));
   assert.deepEqual(wantedHooks({ agentHooks: '0', agentHooksCli: '{"claude":"1"}' }), { want: false, create: [] });
   assert.deepEqual(wantedHooks({ agentHooks: '1' }), { want: true, create: [] });
+});
+
+test('conversationOf: the id a restart resumes, none for a conversation without a prompt', () => {
+  const of = (event, body, cli = 'claude') => conversationOf(event, { session_id: 'abc', ...body }, cli);
+  assert.equal(of('UserPromptSubmit'), 'abc');
+  assert.equal(of('Stop'), 'abc');
+  assert.equal(of('SessionStart', { source: 'resume' }), 'abc');
+  assert.equal(of('SessionStart', { source: 'compact' }), 'abc');
+  assert.equal(of('SessionStart', { source: 'startup' }), '');
+  assert.equal(of('SessionStart', { source: 'clear' }), '');
+  assert.equal(of('SessionEnd'), null);
+  assert.equal(of('Stop', { agent_id: 'sub' }), null);
+  assert.equal(of('Stop', {}, 'codex'), null);
+  assert.equal(conversationOf('Stop', {}, 'claude'), null);
 });

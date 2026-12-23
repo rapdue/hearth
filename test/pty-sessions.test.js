@@ -238,3 +238,13 @@ test('re-attach marks the scrollback chunk as replay, live output is not replay'
   pty.spawned[0].emitData('now');
   assert.deepEqual(seen, [['past', true], ['now', false]]);
 });
+
+test('converse: told to the attached windows, and to one that attaches later', () => {
+  const { sessions } = setup();
+  const told = [];
+  const listener = () => ({ ...createListener(), conversation: (id, cli) => told.push([id, cli]) });
+  sessions.attach(opts(), listener());
+  sessions.converse('t1', 'abc', 'claude');
+  sessions.attach(opts(), listener());
+  assert.deepEqual(told, [['abc', 'claude'], ['abc', 'claude']]);
+});

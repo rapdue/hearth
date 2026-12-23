@@ -159,6 +159,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       sess.listeners.add(listener);
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (sess.moved && listener.folder) listener.folder(sess.moved);
+      if (sess.conversation !== undefined && listener.conversation) listener.conversation(sess.conversation, 'claude');
       // bg: a window that only watches this tab (its page is open in another window). It neither
       // sets the size nor makes the program draw again: it connects anew once it shows the tab.
       if (!bg) {
@@ -201,12 +202,20 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     for (const l of s.listeners) if (l.folder) l.folder(moved);
   }
 
+  // The AI CLI's conversation, from a hook event ('' = none to resume): the windows save it with the tab.
+  function converse(id, conversation, cli) {
+    const s = id && sessions.get(id);
+    if (!s || nested(s, cli)) return;
+    s.conversation = conversation;
+    for (const l of s.listeners) if (l.conversation) l.conversation(conversation, cli);
+  }
+
   // Tells the attached windows the pty's size, except the one that set it.
   function announceSize(sess, except) {
     for (const l of sess.listeners) if (l !== except && l.resize) l.resize({ cols: sess.cols, rows: sess.rows });
   }
 
-  return { attach, kill, setState, follow };
+  return { attach, kill, setState, follow, converse };
 }
 
 module.exports = { createPtySessions, resolveShell, listShells, findGitBash, loginShell, winPowerShell };

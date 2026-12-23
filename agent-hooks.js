@@ -42,6 +42,17 @@ function stateOf(event, body = {}, prev = '') {
   }
 }
 
+/**
+ * The conversation a restart of the tab should resume, as this event shows it: its id, '' when
+ * there is nothing to resume yet, null when the event says nothing about it. Claude Code only.
+ */
+function conversationOf(event, body = {}, cli = '') {
+  if (cli !== 'claude' || body.agent_id || event === 'SessionEnd' || !body.session_id) return null;
+  // A new or cleared conversation is not saved before its first prompt: --resume would not find it.
+  if (event === 'SessionStart' && ['startup', 'clear'].includes(body.source)) return '';
+  return String(body.session_id);
+}
+
 // ---- configuration of the CLIs ----
 
 const dirs = (env, home) => ({
@@ -178,4 +189,4 @@ function syncHooks(want, { scriptDir, create = [], env = process.env, home = os.
   return result;
 }
 
-module.exports = { syncHooks, wantedHooks, stateOf, MARK };
+module.exports = { syncHooks, wantedHooks, stateOf, conversationOf, MARK };

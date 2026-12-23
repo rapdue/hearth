@@ -8,7 +8,7 @@ const { WebSocketServer } = require('ws');
 const { createPtySessions, listShells, loginShell, winPowerShell } = require('./pty-sessions');
 const { CLI_VERSIONS, checkVersions } = require('./cli-versions');
 const { openStore, dataDir } = require('./store');
-const { syncHooks, wantedHooks, stateOf } = require('./agent-hooks');
+const { syncHooks, wantedHooks, stateOf, conversationOf } = require('./agent-hooks');
 const instance = require('./instance');
 const { hostAllowed, originAllowed, parseHosts } = require('./hosts');
 const EXTRA_HOSTS = parseHosts(process.env.HEARTH_HOSTS);
@@ -793,6 +793,9 @@ async function agentState(req, res, url) {
   const tab = url.searchParams.get('tab') || '';
   const state = stateOf(url.searchParams.get('event'), data, agentStates.get(tab));
   if (state && ptySessions.setState(tab, state, url.searchParams.get('cli') || '')) agentStates.set(tab, state);
+  // After the state, which tells the window which CLI runs in the tab.
+  const conversation = conversationOf(url.searchParams.get('event'), data, url.searchParams.get('cli') || '');
+  if (conversation !== null) ptySessions.converse(tab, conversation, url.searchParams.get('cli'));
   // Off by default: the tab then stays in the section it was started in.
   if (getStore().getSettings().settings.autoMove === '1') ptySessions.follow(tab, data, url.searchParams.get('cli') || '');
   send(res, 200, {});
@@ -827,6 +830,7 @@ wss.on('connection', (ws, req) => {
     exit: code => send({ type: 'exit', code }),
     state: (state, replay, cli) => send({ type: 'state', state, replay, cli }),
     folder: ({ dir, create }) => send({ type: 'folder', dir, create }),
+    conversation: (conversation, cli) => send({ type: 'conversation', conversation, cli }),
   });
 
   ws.on('message', raw => {
