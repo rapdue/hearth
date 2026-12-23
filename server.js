@@ -406,7 +406,8 @@ const api = {
   },
   async tabinfo(q) {
     const dir = q.cwd && fs.existsSync(q.cwd) ? q.cwd : '';
-    if (!dir) return { branch: '', ins: 0, del: 0, name: '' };
+    // gone: the folder was deleted. Not when its drive or share is missing too: that one may come back.
+    if (!dir) return { branch: '', ins: 0, del: 0, name: '', gone: !!q.cwd && fs.existsSync(path.parse(path.resolve(q.cwd)).root) };
     const name = path.basename(dir) || dir;
     try {
       const branch = (await git(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();

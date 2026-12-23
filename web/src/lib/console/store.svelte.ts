@@ -25,7 +25,7 @@ export function cmpVersion(a: string, b: string) {
 	return 0;
 }
 export type CliVersion = { cmd: string; version: string; latest: string; update: string; outdated: boolean };
-export type GInfo = { branch: string; ins: number; del: number; name: string };
+export type GInfo = { branch: string; ins: number; del: number; name: string; gone?: boolean };
 /** Containers of a section's compose project; urls: web addresses of the running ones. */
 export type Pod = { running: number; total: number; services: string[]; engines?: string[]; urls?: string[] };
 /** A sidebar page (workspace) with its own sections, e.g. work and private. */
@@ -389,7 +389,9 @@ class ConsoleStore implements TabHost {
 	}
 	async fetchInfo(dir: string) {
 		try {
-			this.ginfo[this.pk(dir)] = await get<GInfo>('tabinfo', { cwd: dir });
+			const k = this.pk(dir), info = await get<GInfo>('tabinfo', { cwd: dir });
+			this.ginfo[k] = info;
+			if (info.gone && !this.#hasTabs(k)) this.#removeSection(k);
 		} catch {
 			/* keep the last */
 		}
@@ -412,11 +414,13 @@ class ConsoleStore implements TabHost {
 			secs.splice(i < 0 ? secs.length : i + 1, 0, dir);
 			this.secs = secs;
 			this.#assign(k, this.pageOf(from));
+			this.#setAuto(k, true);
 		}
 		tab.moved = k === this.pk(tab.cwd) ? '' : dir;
 		this.uncollapse(k);
 		if (tab.id === this.act && this.page !== ALL) this.page = this.pageOf(k);
 		this.saveMeta();
+		this.#dropAuto(from);
 		this.fetchInfo(dir);
 	}
 
@@ -509,6 +513,7 @@ class ConsoleStore implements TabHost {
 		const [t] = this.tabs.splice(idx, 1);
 		t.dispose();
 		post('killpty', { id }).catch(() => {});
+		this.#dropAuto(this.pk(t.dir));
 		if (this.act === id) {
 			if (this.tabs.length) {
 				const g = this.gitRepo;
@@ -524,8 +529,10 @@ class ConsoleStore implements TabHost {
 	restartTab() {
 		const t = this.cur;
 		if (!t) return;
+		const from = this.pk(t.dir);
 		t.restart();
 		this.saveMeta();
+		this.#dropAuto(from);
 	}
 
 	renameTab(id: string, v: string) {
@@ -592,18 +599,36 @@ class ConsoleStore implements TabHost {
 		if (!dir) return;
 		const k = this.pk(dir);
 		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, dir];
+		this.#setAuto(k, false); // added by hand: it stays
 		this.#placeNew(k);
 		this.fetchInfo(dir);
 	}
 
 	closeGroup(key: string) {
 		for (const t of this.tabs.filter((t) => this.pk(t.dir) === key)) this.closeTab(t.id);
-		this.secs = this.secs.filter((s) => this.pk(s) !== key);
+		this.#removeSection(key);
+	}
+
+	/** Takes a section out of the sidebar. Its name and colour are kept for the next time. */
+	#removeSection(key: string) {
+		this.#setAuto(key, false);
+		if (this.secs.some((s) => this.pk(s) === key)) this.secs = this.secs.filter((s) => this.pk(s) !== key);
 		const map = { ...this.secPage };
 		if (key in map) {
 			delete map[key];
 			settings.setJson('consoleSecPage', map);
 		}
+	}
+
+	/** Sections opened by a tab following its AI CLI: they close again with their last tab. */
+	#setAuto(key: string, on: boolean) {
+		const auto = settings.json<string[]>('consoleSecAuto', []);
+		if (auto.includes(key) !== on) settings.setJson('consoleSecAuto', on ? [...auto, key] : auto.filter((k) => k !== key));
+	}
+	#hasTabs = (key: string) => this.tabs.some((t) => this.pk(t.dir) === key);
+	/** Called where a tab leaves a section (in the window that did it, which knows where it went). */
+	#dropAuto(key: string) {
+		if (settings.json<string[]>('consoleSecAuto', []).includes(key) && !this.#hasTabs(key)) this.#removeSection(key);
 	}
 
 	renameGroup(key: string, v: string) {

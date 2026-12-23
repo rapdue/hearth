@@ -36,7 +36,9 @@
 	const content = 'z-50 min-w-[228px] rounded-xl border border-line-2 bg-popover/95 p-1.5 shadow-2xl shadow-black/60 backdrop-blur-md outline-none';
 </script>
 
-<DropdownMenu.Root open={dropOpen} onOpenChange={(o) => !o && menu.close()}>
+<!-- Function bindings: with a plain `open` prop bits-ui keeps its own "closed" after picking an item,
+     and the next clicks on + showed nothing. -->
+<DropdownMenu.Root bind:open={() => dropOpen, (o) => !o && menu.close()}>
 	<DropdownMenu.Portal>
 		<DropdownMenu.Content class={content} customAnchor={m && m.type !== 'color' ? m.anchor : null} side="bottom" align="start" sideOffset={4} collisionPadding={8} data-menu={m?.type}>
 			{#if m?.type === 'new'}
@@ -75,7 +77,7 @@
 	</DropdownMenu.Portal>
 </DropdownMenu.Root>
 
-<Popover.Root open={m?.type === 'color'} onOpenChange={(o) => !o && menu.close()}>
+<Popover.Root bind:open={() => m?.type === 'color', (o) => !o && menu.close()}>
 	<Popover.Portal>
 		<Popover.Content class="{content} !min-w-0" customAnchor={m?.type === 'color' ? m.anchor : null} side="bottom" align="end" sideOffset={4} collisionPadding={8} data-menu="color">
 			<div class={heading}>{t.color()}</div>
