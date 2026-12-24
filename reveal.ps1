@@ -9,6 +9,16 @@
 $ErrorActionPreference = 'SilentlyContinue'
 $dir = $env:HEARTH_REVEAL
 if (-not $dir) { exit 1 }
+$shell = New-Object -ComObject Shell.Application
+$want = $dir.TrimEnd('\').ToLower()
+function Find-Win { foreach ($w in $shell.Windows()) { try { if ($w.Document.Folder.Self.Path.TrimEnd('\').ToLower() -eq $want) { return $w } } catch {} } }
+$win = Find-Win
+if (-not $win) {
+  $shell.Open($dir)
+  for ($i = 0; $i -lt 100 -and -not $win; $i++) { Start-Sleep -Milliseconds 50; $win = Find-Win }
+}
+if (-not $win) { exit 0 }
+# Compiled only now (about half a second): the folder is already on its way to the screen.
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class HearthWin {
@@ -32,15 +42,6 @@ public static class HearthWin {
   }
 }
 '@
-$shell = New-Object -ComObject Shell.Application
-$want = $dir.TrimEnd('\').ToLower()
-function Find-Win { foreach ($w in $shell.Windows()) { try { if ($w.Document.Folder.Self.Path.TrimEnd('\').ToLower() -eq $want) { return $w } } catch {} } }
-$win = Find-Win
-if (-not $win) {
-  $shell.Open($dir)
-  for ($i = 0; $i -lt 50 -and -not $win; $i++) { Start-Sleep -Milliseconds 100; $win = Find-Win }
-}
-if (-not $win) { exit 0 }
 $h = [IntPtr]$win.HWND
 # Explorer may apply its own show state a moment after the window appears: keep it visible for a while.
 for ($i = 0; $i -lt 10; $i++) {

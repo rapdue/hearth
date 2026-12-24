@@ -209,6 +209,12 @@
 						</select>
 					</div>
 				{/if}
+				{#if settings.env.platform === 'win32'}
+					<div class={row}>
+						<span class={lab}>{t.reveal_reuse()}<span class={desc}>{t.reveal_reuse_desc()}</span></span>
+						<Switch checked={settings.get('revealReuse') === '1'} onCheckedChange={(on) => settings.set('revealReuse', on ? '1' : '0')} data-set="revealReuse" />
+					</div>
+				{/if}
 				<div class={row}>
 					<span class={lab}>{t.auto_move()}<span class={desc}>{t.auto_move_desc()}</span></span>
 					<Switch checked={settings.get('autoMove') === '1'} disabled={!hooksUsed} onCheckedChange={(on) => settings.set('autoMove', on ? '1' : '0')} data-set="autoMove" />

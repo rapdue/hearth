@@ -87,6 +87,8 @@
 	"shell_start_desc": "PowerShell braucht rund eine halbe Sekunde zum Starten. Über cmd starten AI-CLIs schneller, und der Tab ist nach deren Ende eine cmd. Gilt für neue Tabs und Neustarts.",
 	"shell_start_pwsh": "PowerShell (Standard)",
 	"shell_start_cmd": "AI-CLIs über cmd",
+	"reveal_reuse": "Explorer-Fenster wiederverwenden",
+	"reveal_reuse_desc": "„Im Explorer öffnen“ holt ein Fenster, das den Ordner schon zeigt, nach vorne. Dauert länger; aus: jedes Mal ein neues Fenster.",
 	"auto_move": "Sessions beim Ordnerwechsel mitverschieben",
 	"auto_move_desc": "Wechselt eine AI-CLI in einen anderen Ordner oder Worktree, wandert ihr Tab in den passenden Abschnitt. Aus: Der Tab bleibt dort, wo er gestartet wurde. Braucht den Status über Hooks.",
 	"usage": "Usage",

@@ -319,11 +319,14 @@ const api = {
   async reveal(q) {
     const target = path.resolve(String(q.path || ''));
     if (!q.path || !fs.existsSync(target) || !fs.statSync(target).isDirectory()) throw new Error('Folder not found: ' + target);
-    const win = process.platform === 'win32';
-    const [bin, args] = win ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(__dirname, 'reveal.ps1').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep)]]
-      : process.platform === 'darwin' ? ['open', [target]] : ['xdg-open', [target]];
-    // Not detached on Windows: a detached PowerShell gets no console and quits without doing anything.
-    spawn(bin, args, { detached: !win, stdio: 'ignore', windowsHide: true, env: { ...process.env, HEARTH_REVEAL: target } }).on('error', () => {}).unref();
+    const open = (bin, args, opts) => spawn(bin, args, { stdio: 'ignore', ...opts }).on('error', () => {}).unref();
+    if (!WIN) open(process.platform === 'darwin' ? 'open' : 'xdg-open', [target], { detached: true });
+    // Setting "reuse window": reveal.ps1 looks for an Explorer window already showing the folder.
+    // Not detached: a detached PowerShell gets no console and quits without doing anything.
+    else if (getStore().getSettings().settings.revealReuse === '1') open('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', path.join(__dirname, 'reveal.ps1').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep)], { windowsHide: true, env: { ...process.env, HEARTH_REVEAL: target } });
+    // Default, much faster: a new window. Explorer splits its command line at commas, so the path is
+    // passed in quotes as it is (a Windows path cannot contain any). No windowsHide: it would open hidden.
+    else open('explorer.exe', [`"${target}"`], { windowsVerbatimArguments: true });
     return { ok: true };
   },
   // Opens a file (optionally at a line) in VS Code via its vscode:// link, handed to the OS
