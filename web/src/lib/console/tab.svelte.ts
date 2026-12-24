@@ -27,6 +27,8 @@ export interface TabHost {
 	paste(tab: Tab): void;
 	/** The AI CLI in the tab works in another folder now. create: a section may be opened for it. */
 	follow(tab: Tab, dir: string, create: boolean): void;
+	/** A new process was started in the tab: it is shown in its start folder again. */
+	home(tab: Tab): void;
 }
 
 export type TabMeta = {
@@ -408,6 +410,8 @@ export class Tab {
 			// from the git, files or empty view): fit again, which sends it.
 			if (this.#host.isActive(this)) this.fitNow();
 			if (m.fresh) {
+				// A new process works in the tab's own folder, wherever the one before had gone.
+				if (this.moved) this.#host.home(this);
 				const k = isAgent(this.shell) ? this.shell : '';
 				if (this.kind !== k || this.unread) {
 					this.kind = k;

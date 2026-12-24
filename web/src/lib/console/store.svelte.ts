@@ -424,6 +424,14 @@ class ConsoleStore implements TabHost {
 		this.fetchInfo(dir);
 	}
 
+	/** Shows a tab in the section of its start folder again. */
+	home(tab: Tab) {
+		const from = this.pk(tab.dir);
+		tab.moved = '';
+		this.saveMeta();
+		this.#dropAuto(from);
+	}
+
 	// ---- tabs ----
 	nextTabName(dir: string, shell: string) {
 		const base = this.shellNames[shell] || shell, k = this.pk(dir);

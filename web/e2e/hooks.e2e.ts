@@ -65,6 +65,24 @@ test('auto move: off by default; on, the tab follows the folder of its AI CLI', 
 	await expect(page.locator('.grp').nth(0).locator('[data-id]')).toHaveCount(1);
 });
 
+test('auto move: a newly started process is back in the folder of its tab', async ({ page, request }) => {
+	const home = tempDir('home');
+	const repo = demoRepo().dir;
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleSecAuto: null, consolePages: null, consoleSecPage: null, agentHooks: '0', autoMove: '1', homeDir: home });
+	await page.goto('/');
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await typeInTerminal(page, reportFolder(repo));
+	await expect(page.locator('.grp')).toHaveCount(2);
+
+	// The process ends; the next one starts where the tab was started, as after a server restart.
+	await typeInTerminal(page, 'exit');
+	await expect(terminalText(page)).toContainText('Process exited');
+	await page.reload();
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await expect(page.locator('.grp')).toHaveCount(1);
+	await expect(page.locator('.grp [data-id]')).toHaveCount(1);
+});
+
 test('a section without tabs closes when its folder is deleted', async ({ page, request }) => {
 	const home = tempDir('home'), kept = tempDir('kept'), gone = tempDir('gone');
 	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: JSON.stringify([kept, gone]), consoleSecAuto: null, consolePages: null, consoleSecPage: null, homeDir: home });
