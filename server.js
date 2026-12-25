@@ -10,6 +10,7 @@ const { CLI_VERSIONS, checkVersions } = require('./cli-versions');
 const { openStore, dataDir } = require('./store');
 const { syncHooks, wantedHooks, stateOf, conversationOf } = require('./agent-hooks');
 const instance = require('./instance');
+const { createMcp, mcpConfig } = require('./mcp');
 const zlib = require('zlib');
 const { hostAllowed, originAllowed, parseHosts } = require('./hosts');
 const EXTRA_HOSTS = parseHosts(process.env.HEARTH_HOSTS);
@@ -740,6 +741,7 @@ const handler = async (req, res) => {
   if (!hostAllowed(req.headers.host, EXTRA_HOSTS) || !originAllowed(req.headers.origin, EXTRA_HOSTS)) return send(res, 403, { error: 'Hearth: host not allowed (HEARTH_HOSTS)' });
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/api/agentstate') return agentState(req, res, url);
+  if (url.pathname === '/api/mcp') return hasHookToken(req) ? mcp(req, res) : send(res, 403, { error: 'forbidden' });
   if (url.pathname === '/api/exec') {
     if (req.method !== 'POST' || req.headers['x-gv'] !== '1') return send(res, 403, { error: 'forbidden' });
     let body = ''; for await (const ch of req) body += ch;
@@ -802,7 +804,21 @@ const HOOK_TOKEN = require('crypto').randomBytes(24).toString('hex');
 let hookUrl = '';
 const agentStates = new Map();
 const hasHookToken = req => req.headers['x-hearth-token'] === HOOK_TOKEN;
-const ptySessions = createPtySessions({ spawn: pty.spawn, startMode: () => getStore().getSettings().settings.shellStart || '', hookEnv: id => (hookUrl ? { HEARTH_TAB: id, HEARTH_HOOK_URL: hookUrl, HEARTH_HOOK_TOKEN: HOOK_TOKEN } : {}) });
+let mcpUrl = '', mcpFile = '';
+const ptySessions = createPtySessions({
+  spawn: pty.spawn,
+  startMode: () => getStore().getSettings().settings.shellStart || '',
+  hookEnv: id => (hookUrl ? { HEARTH_TAB: id, HEARTH_HOOK_URL: hookUrl, HEARTH_HOOK_TOKEN: HOOK_TOKEN, HEARTH_MCP_URL: mcpUrl } : {}),
+  mcpConfig: () => mcpFile,
+});
+const mcp = createMcp({ ask: ptySessions.ask, version: VERSION });
+function writeMcpConfig() {
+  try {
+    const file = path.join(dataDir(), 'mcp.json');
+    fs.writeFileSync(file, JSON.stringify(mcpConfig(), null, 2) + '\n');
+    mcpFile = file;
+  } catch (e) { console.error('Hearth: MCP: ' + e.message); }
+}
 async function agentState(req, res, url) {
   if (req.method !== 'POST' || !hasHookToken(req)) return send(res, 403, { error: 'forbidden' });
   let body = '';
@@ -851,6 +867,7 @@ wss.on('connection', (ws, req) => {
     pending: () => (ws.readyState === 1 ? ws.bufferedAmount : 0),
     state: (state, replay, cli) => send({ type: 'state', state, replay, cli }),
     folder: ({ dir, create }) => send({ type: 'folder', dir, create }),
+    questions: (ask, replay) => send({ type: 'questions', ask, replay }),
     conversation: (conversation, cli) => send({ type: 'conversation', conversation, cli }),
   });
 
@@ -859,6 +876,7 @@ wss.on('connection', (ws, req) => {
       const m = JSON.parse(raw.toString());
       if (m.type === 'input') session.write(m.data);
       else if (m.type === 'resize') session.resize(m.cols, m.rows);
+      else if (m.type === 'answer') session.answer(m.askId, m.answers);
     } catch {}
   });
   ws.on('close', () => session.detach());
@@ -887,8 +905,8 @@ function listen(srv, port, host, gated) {
   }).then(p => { srv.closeAll = () => new Promise(r => { srv.close(() => r()); for (const s of sockets) s.destroy(); }); return p; });
 }
 const server = http.createServer((req, res) => {
-  // The hooks have no cookie: they are checked by their own token.
-  if (!hasToken(req) && !(hasHookToken(req) && req.url.startsWith('/api/agentstate?'))) return send(res, 403, { error: 'Hearth: no access' });
+  // The hooks and the MCP client have no cookie: they are checked by their own token.
+  if (!hasToken(req) && !(hasHookToken(req) && (req.url === '/api/mcp' || req.url.startsWith('/api/agentstate?')))) return send(res, 403, { error: 'Hearth: no access' });
   return handler(req, res);
 });
 
@@ -913,6 +931,8 @@ async function start(port = PORT, host = HOST, { token = null, id = process.env.
     const p = await listen(server, port, host, true);
     if (!app) instance.updateLock(dataDir(), id, process.pid, { port: p });
     hookUrl = `http://${['0.0.0.0', '::'].includes(host) ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${p}/api/agentstate`;
+    mcpUrl = hookUrl.replace(/agentstate$/, 'mcp');
+    writeMcpConfig();
     syncAgentHooks();
     try { adoptOldTabs(id); } catch {}
     return p;

@@ -19,18 +19,28 @@ const findGitBash = (exists = fs.existsSync) => GIT_BASH_PATHS.find(p => exists(
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 const resumeArgs = (resume, resumeFlag, continueFlag) =>
   resume === '__last__' ? ` ${continueFlag}` : (resume && SAFE_ID.test(resume) ? ` ${resumeFlag} ${resume}` : '');
+// Hearth's MCP server (questions on a page, mcp.js), for this run of the CLI only: its configuration
+// is not touched. file: the --mcp-config file. Showing questions needs no permission prompt.
+const hearthMcp = file => ['--mcp-config', file, '--allowedTools', 'mcp__hearth__ask_user'];
 // yoloFlag: runs the CLI without permission prompts; only where a CLI has one here is `yolo` honoured.
-const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '', always = '') => ({
+const cliShell = (id, name, icon, cmd, resumeFlag = '--resume', continueFlag = '--continue', yoloFlag = '', always = '', hearthTools = false) => ({
   id, name, icon, probe: cmd,
   // via 'cmd': in cmd, which starts much faster than PowerShell; the tab is a cmd after the CLI ends.
-  launch: ({ resume, yolo, ps = 'pwsh.exe', via } = {}) => {
-    const line = `${cmd}${always}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}`;
-    return via === 'cmd' ? { file: 'cmd.exe', args: ['/k', line] } : { file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${line}`] };
+  launch: ({ resume, yolo, mcp, ps = 'pwsh.exe', via } = {}) => {
+    const head = `${cmd}${always}${yolo && yoloFlag ? ' ' + yoloFlag : ''}`, tail = resumeArgs(resume, resumeFlag, continueFlag);
+    const file = hearthTools ? mcp : '';
+    // For cmd the file is an argument of its own: node-pty quotes it, cmd does not read \" inside one.
+    if (via === 'cmd') return { file: 'cmd.exe', args: ['/k', ...(file ? [...head.split(' '), ...hearthMcp(file), ...tail.split(' ').filter(Boolean)] : [head + tail])] };
+    const tools = file ? ' ' + hearthMcp(`'${file.replace(/'/g, "''")}'`).join(' ') : '';
+    return { file: ps, args: ['-NoLogo', '-NoExit', '-Command', `Write-Host ""; ${head}${tools}${tail}`] };
   },
-  launchUnix: ({ resume, yolo, sh } = {}) => ({ file: sh, args: ['-ilc', `echo; ${cmd}${always}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] }),
+  launchUnix: ({ resume, yolo, mcp, sh } = {}) => {
+    const tools = hearthTools && mcp ? ' ' + hearthMcp(`'${mcp.replace(/'/g, "'\\''")}'`).join(' ') : '';
+    return { file: sh, args: ['-ilc', `echo; ${cmd}${always}${yolo && yoloFlag ? ' ' + yoloFlag : ''}${tools}${resumeArgs(resume, resumeFlag, continueFlag)}; exec "${sh}" -il`] };
+  },
 });
 const AGENT_DEFS = [
-  cliShell('claude', 'Claude Code', '✦', 'claude'),
+  cliShell('claude', 'Claude Code', '✦', 'claude', '--resume', '--continue', '', '', true),
   cliShell('agy', 'Antigravity (agy)', '✦', 'agy', '--conversation', '--continue'),
   cliShell('copilot', 'GitHub Copilot', '⬡', 'copilot', '--resume', '--continue', '--yolo'),
   // Without its shared background server: hooks run in that server, which does not know the tab.
@@ -72,17 +82,17 @@ const winPowerShell = ({ env = process.env, exists = fs.existsSync } = {}) => {
   return exists(pf + '\\PowerShell\\7\\pwsh.exe') ? pf + '\\PowerShell\\7\\pwsh.exe' : 'powershell.exe';
 };
 
-function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', yolo = false, via = '', env = process.env } = {}) {
+function resolveShell(id, { platform = process.platform, exists = fs.existsSync, resume = '', yolo = false, mcp = '', via = '', env = process.env } = {}) {
   if (platform !== 'win32') {
     // A shell that is not installed (e.g. pwsh asked for by a tab from Windows) falls back to the login shell.
     // AI CLIs are not checked: the shell then says "command not found", which is the useful message.
     let def = UNIX_SHELL_DEFS.find(d => d.id === id) || UNIX_SHELL_DEFS[0];
     if (!def.launchUnix && def.probe && !onPath(def.probe, { env, exists })) def = UNIX_SHELL_DEFS[0];
-    const ctx = { exists, env, resume, yolo, sh: loginShell({ env, exists }) };
+    const ctx = { exists, env, resume, yolo, mcp, sh: loginShell({ env, exists }) };
     return def.launchUnix ? def.launchUnix(ctx) : def.launch(ctx);
   }
   const def = SHELL_DEFS.find(d => d.id === (id || 'pwsh')) || SHELL_DEFS[0];
-  return def.launch({ exists, resume, yolo, via, ps: winPowerShell({ env, exists }) });
+  return def.launch({ exists, resume, yolo, mcp, via, ps: winPowerShell({ env, exists }) });
 }
 
 async function listShells({ platform = process.platform, exists = fs.existsSync, has, env = process.env }) {
@@ -92,8 +102,10 @@ async function listShells({ platform = process.platform, exists = fs.existsSync,
   return defs.filter((_, i) => ok[i]).map(d => ({ id: d.id, name: typeof d.name === 'function' ? d.name({ env, exists }) : d.name, icon: d.icon }));
 }
 
-function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env, hookEnv = () => ({}), startMode = () => '' }) {
+function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir, platform = process.platform, env = process.env, hookEnv = () => ({}), startMode = () => '', mcpConfig = () => '' }) {
   const sessions = new Map();
+  // Ids of question sets; a restart of the server must not reuse one a window still shows.
+  let asked = Date.now();
 
   function resizeIfValid(sess, cols, rows) {
     if (cols > 25 && rows > 5 && (cols !== sess.cols || rows !== sess.rows)) {
@@ -150,7 +162,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
 
   function kill(id) {
     const s = id && sessions.get(id);
-    if (s) { sessions.delete(id); unpause(s); try { close(s.term); } catch {} }
+    if (s) { settle(s, { status: 'closed' }); sessions.delete(id); unpause(s); try { close(s.term); } catch {} }
   }
 
   // A session (one pty) can have several windows attached at once, e.g. the desktop app and a
@@ -161,7 +173,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     let sess = id && sessions.get(id);
     if (!sess) {
       const dir = cwd && exists(cwd) ? cwd : homedir();
-      const { file, args } = resolveShell(shell, { platform, exists, resume, yolo, env, via: startMode() });
+      const { file, args } = resolveShell(shell, { platform, exists, resume, yolo, env, via: startMode(), mcp: id ? mcpConfig() : '' });
       const ptyEnv = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(id ? hookEnv(id) : {}) };
       delete ptyEnv.NO_COLOR;
       const launch = withCwdReport(file, args, ptyEnv, platform);
@@ -180,7 +192,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
         listener.init({ cols, rows, fresh: true });
         listener.data(`\r\n\x1b[31mCould not start ${file}: ${String(e && e.message || e).trim()}\x1b[0m\r\n`);
         listener.exit(-1);
-        return { write() {}, resize() {}, detach() {} };
+        return { write() {}, resize() {}, answer() {}, detach() {} };
       }
       sess = { term, buf: '', listeners: new Set([listener]), cols, rows, dir };
       if (id) sessions.set(id, sess);
@@ -197,6 +209,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       term.onExit(({ exitCode }) => {
         unpause(sess);
         if (id && sessions.get(id) === sess) sessions.delete(id);
+        settle(sess, { status: 'closed' });
         for (const l of sess.listeners) l.exit(exitCode);
       });
     } else {
@@ -205,6 +218,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       sess.listeners.add(listener);
       if (sess.state && listener.state) listener.state(sess.state, true, sess.cli);
       if (sess.moved && listener.folder) listener.folder(sess.moved);
+      if (sess.ask && listener.questions) listener.questions(sess.ask.shown, true);
       if (sess.conversation !== undefined && listener.conversation) listener.conversation(sess.conversation, sess.conversationCli);
       // bg: a window that only watches this tab (its page is open in another window). It neither
       // sets the size nor makes the program draw again: it connects anew once it shows the tab.
@@ -217,6 +231,11 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     return {
       write: data => s.term.write(data),
       resize: (c, r) => { if (resizeIfValid(s, c, r)) announceSize(s, listener); },
+      // The user's answers to the questions askId; null: dismissed.
+      answer(askId, answers) {
+        if (s.ask?.shown.id !== askId) return;
+        settle(s, Array.isArray(answers) ? { answers } : { status: 'dismissed' });
+      },
       detach() {
         s.listeners.delete(listener);
         if (!id) { try { close(s.term); } catch {} }
@@ -248,6 +267,27 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     for (const l of s.listeners) if (l.folder) l.folder(moved);
   }
 
+  // Questions of the AI CLI (mcp.js), shown by the windows until answered. One set per tab.
+  // null: no such session.
+  function ask(id, questions) {
+    const s = id && sessions.get(id);
+    if (!s) return null;
+    settle(s, { status: 'replaced' });
+    let resolve;
+    const done = new Promise(r => { resolve = r; });
+    const own = s.ask = { shown: { id: ++asked, questions }, resolve };
+    for (const l of s.listeners) if (l.questions) l.questions(own.shown, false);
+    return { done, cancel: () => { if (s.ask === own) settle(s, { status: 'closed' }); } };
+  }
+
+  function settle(s, result) {
+    const open = s.ask;
+    if (!open) return;
+    s.ask = null;
+    for (const l of s.listeners) if (l.questions) l.questions(null, false);
+    open.resolve(result);
+  }
+
   // The AI CLI's conversation, from a hook event ('' = none to resume): the windows save it with the tab.
   function converse(id, conversation, cli) {
     const s = id && sessions.get(id);
@@ -262,7 +302,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     for (const l of sess.listeners) if (l !== except && l.resize) l.resize({ cols: sess.cols, rows: sess.rows });
   }
 
-  return { attach, kill, setState, follow, converse };
+  return { attach, kill, setState, follow, converse, ask };
 }
 
 module.exports = { createPtySessions, resolveShell, listShells, findGitBash, loginShell, winPowerShell };

@@ -255,5 +255,16 @@
 	"clone_url": "Repository address",
 	"clone_into": "into",
 	"clone_name": "Folder name",
-	"clone_do": "Clone"
+	"clone_do": "Clone",
+	"questions_count": "Questions: {count}",
+	"questions_title": "Questions from {name}",
+	"questions_back": "Back to the terminal",
+	"question_answer": "Your answer",
+	"question_recommendation": "Recommendation",
+	"question_use": "Use recommendation",
+	"questions_use_all": "Use all recommendations",
+	"questions_submit": "Submit answers",
+	"questions_dismiss": "Dismiss",
+	"questions_open_hint": "{count} left open",
+	"notify_questions": "Has questions for you"
 }

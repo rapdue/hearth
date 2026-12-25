@@ -31,6 +31,9 @@ export interface TabHost {
 	home(tab: Tab): void;
 }
 
+/** Questions of the AI CLI, answered on their own page instead of in the terminal. */
+export type Ask = { id: number; questions: { title: string; body: string; recommendation: string }[] };
+
 export type TabMeta = {
 	id: string;
 	cwd: string;
@@ -94,6 +97,9 @@ export class Tab {
 	resume: string;
 	blank = false;
 	readonly yolo: boolean;
+	/** Open questions of the AI CLI, and what the user has typed so far. */
+	ask = $state.raw<Ask | null>(null);
+	drafts = $state<string[]>([]);
 
 	readonly el: HTMLDivElement;
 	readonly term: Terminal;
@@ -388,7 +394,7 @@ export class Tab {
 		this.connect();
 	}
 
-	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean; conversation?: string }) {
+	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean; ask?: Ask | null; conversation?: string }) {
 		const fits = (m.cols || 0) > 20 && (m.rows || 0) > 5;
 		if (m.type === 'resize') {
 			if (fits)
@@ -400,6 +406,8 @@ export class Tab {
 		} else if (m.type === 'init') {
 			// The scrollback follows: without this a reconnect would show it twice.
 			if (!m.fresh) this.term.reset();
+			// A new pty has no questions; those of a running one are sent again.
+			if (m.fresh) this.ask = null;
 			this.#keys.reset();
 			this.#replaying = false;
 			if (fits)
@@ -427,6 +435,12 @@ export class Tab {
 			// Its hooks run, so they are trusted: the hint about that is not needed (any more).
 			if (m.cli === 'codex' && settings.get('codexHooksOk') !== '1') settings.set('codexHooksOk', '1');
 			this.#onState(m.state || '', !!m.replay);
+		} else if (m.type === 'questions') {
+			const ask = m.ask || null;
+			// The same questions again after a reconnect: keep what was typed.
+			if (ask?.id !== this.ask?.id) this.drafts = ask ? ask.questions.map(() => '') : [];
+			this.ask = ask;
+			if (ask && !m.replay) this.#host.notify(this, t.notify_questions());
 		} else if (m.type === 'conversation') {
 			// What a restart, or a start after the server was gone, resumes.
 			const id = m.conversation || '';
@@ -495,6 +509,13 @@ export class Tab {
 		this.#keys.reset();
 		this.term.reset();
 		this.connect(true);
+	}
+
+	/** Sends the answers to the open questions; dismiss: none. false: not connected. */
+	answer(dismiss = false) {
+		if (!this.ask || this.ws?.readyState !== 1) return false;
+		this.send({ type: 'answer', askId: this.ask.id, answers: dismiss ? null : [...this.drafts] });
+		return true;
 	}
 
 	/** Closes the connection and the terminal; the pty keeps running unless the caller kills it. */

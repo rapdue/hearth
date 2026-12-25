@@ -33,6 +33,8 @@
 	import FoldersPage from './FoldersPage.svelte';
 	import SettingsPage from './SettingsPage.svelte';
 	import FilesView from './FilesView.svelte';
+	import AskView from './AskView.svelte';
+	import MessageQuestion from '@lucide/svelte/icons/message-circle-question-mark';
 	import PageBar from './PageBar.svelte';
 	import { solo } from './windows.svelte.js';
 
@@ -84,7 +86,7 @@
 	const groups = $derived(con.groups(query));
 	const keys = $derived(groups.map((g) => g.key));
 	const allCol = $derived(keys.length > 0 && keys.every((k) => con.collapsed.has(k)));
-	const view = $derived(con.gitRepo ? 'git' : con.filesDir ? 'files' : con.cur ? 'term' : 'empty');
+	const view = $derived(con.gitRepo ? 'git' : con.filesDir ? 'files' : !con.cur ? 'empty' : con.cur.ask && con.askOpen === con.cur.id ? 'ask' : 'term');
 	// Codex runs Hearth's hooks only once they are trusted: said in its tab until one has reported.
 	const codexHint = $derived(
 		view === 'term' &&
@@ -314,6 +316,9 @@
 				</div>
 			{/if}
 			<div class="ml-auto flex flex-none items-center gap-1.5">
+				{#if con.cur?.ask}
+					<button class="{hbtn} !border-link-border !bg-link-bg !text-link" onclick={() => con.cur && con.openAsk(con.cur.id)} data-ask-open><MessageQuestion class="size-3.5" />{t.questions_count({ count: String(con.cur.ask.questions.length) })}</button>
+				{/if}
 				<button class="{hbtn} {armed && armed === con.cur?.id ? '!border-err !text-err' : ''}" title={con.cur?.lost ? t.reconnect_tip() : t.restart_tip()} onclick={restart} data-restart
 					><RotateCw class="size-3.5 text-dim" />{con.cur?.lost ? t.reconnect() : armed && armed === con.cur?.id ? t.restart_confirm() : t.restart()}</button
 				>
@@ -344,6 +349,11 @@
 			}}
 			data-wrap
 		></div>
+		{#if view === 'ask' && con.cur}
+			{#key con.cur.ask?.id}
+				<AskView tab={con.cur} />
+			{/key}
+		{/if}
 		{#if view === 'empty'}
 			<div class="m-auto flex flex-col items-center gap-3 text-center">
 				<img src="/favicon.svg" alt="" class="size-10 opacity-80" />
