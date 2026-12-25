@@ -32,7 +32,7 @@ test('an event reported by a hook sets the state of its tab', async ({ page, req
  * as its working folder. 'die' ends the shell with it.
  */
 const FAKE_CLI = `require('readline').createInterface({ input: process.stdin }).on('line', l => {
-	if (l === 'die') return process.kill(process.ppid);
+	if (l === 'die') return process.kill(process.ppid, 'SIGKILL'); // an interactive bash ignores SIGTERM
 	fetch(process.env.HEARTH_HOOK_URL + '?tab=' + process.env.HEARTH_TAB + '&event=userPromptSubmitted',
 		{ method: 'POST', headers: { 'x-hearth-token': process.env.HEARTH_HOOK_TOKEN }, body: JSON.stringify({ cwd: l }) })
 		.then(r => console.log('sent-' + r.status));
