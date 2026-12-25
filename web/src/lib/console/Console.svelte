@@ -172,6 +172,7 @@
 	// Another window (app or browser) may have resized the shared pty: the window you come back to
 	// fits it to itself again.
 	function onFocus() {
+		con.seen();
 		if (!con.gitRepo) con.cur?.fitNow();
 	}
 	// An image pasted into the page goes to the active terminal as a file path.
@@ -231,7 +232,7 @@
 
 <svelte:window onfocus={onFocus} onkeydowncapture={onKey} />
 <svelte:document onpastecapture={onPaste} />
-<svelte:head><title>{soloName ? soloName + ' – Hearth' : 'Hearth'}</title></svelte:head>
+<svelte:head><title>{con.unseen ? `(${con.unseen}) ` : ''}{soloName ? soloName + ' – Hearth' : 'Hearth'}</title></svelte:head>
 
 <div class="flex h-full {dragging ? 'cursor-col-resize select-none' : ''}">
 	<aside class="flex w-[270px] min-w-[190px] flex-none flex-col border-r border-line bg-panel" style:width={sideW || undefined} data-side>

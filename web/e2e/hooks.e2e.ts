@@ -115,6 +115,19 @@ test('auto move: a cd in the shell moves the tab', async ({ page, request }) => 
 	await expect(page.locator('.grp [data-id]')).toHaveCount(1);
 });
 
+test('a tab that finishes in the background is counted in the title until looked at', async ({ page, request }) => {
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consolePages: null, consoleSecPage: null, homeDir: tempDir('home') });
+	await page.goto('/');
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await expect(page).toHaveTitle('Hearth');
+	// As with the window in the background.
+	await page.evaluate(() => (document.hasFocus = () => false));
+	await typeInTerminal(page, report('Stop'));
+	await expect(page).toHaveTitle('(1) Hearth');
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await expect(page).toHaveTitle('Hearth');
+});
+
 test('a section without tabs closes when its folder is deleted', async ({ page, request }) => {
 	const home = tempDir('home'), kept = tempDir('kept'), gone = tempDir('gone');
 	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: JSON.stringify([kept, gone]), consoleSecAuto: null, consolePages: null, consoleSecPage: null, homeDir: home });

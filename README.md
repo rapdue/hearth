@@ -22,6 +22,7 @@ browser tab, and comes back after a restart.
   Antigravity report working, waiting and done themselves (Hearth asks when one is first opened,
   before it adds hooks to its configuration); otherwise Hearth judges by the terminal output.
   Codex runs the hooks only after you trust them once with `/hooks`.
+  The desktop app marks its taskbar icon while a tab that finished or waits has not been looked at.
   With *Auto move session to new folder* (off by default) a tab follows a `cd` in PowerShell, cmd or Bash,
   and its AI CLI (needs the hooks), to the section of the folder or worktree. A section opened that way closes again with its last
   tab, and a section without tabs closes when its folder is deleted.

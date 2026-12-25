@@ -373,9 +373,22 @@ class ConsoleStore implements TabHost {
 		// The open tab may have moved to another window (detached, or its section moved).
 		if (this.cur ? !this.owns(this.cur) : this.tabs.some((t) => this.owns(t) && this.pageOf(this.pk(t.dir)) === this.page)) this.#selectOwned();
 	}
+	/** Tabs of this window with something new: the number on the app's taskbar icon. */
+	get unseen() {
+		return this.tabs.filter((t) => t.unread && this.owns(t)).length;
+	}
+
+	/** The window is looked at again: so is its open tab. */
+	seen() {
+		if (!this.cur?.unread) return;
+		this.cur.unread = false;
+		this.saveMeta();
+	}
+
 	notify(tab: Tab, msg: string) {
 		if (!this.owns(tab)) return; // the window showing it tells
-		if (tab.id !== this.act && !tab.unread) {
+		// The open tab counts too while the window is in the background.
+		if ((tab.id !== this.act || !document.hasFocus()) && !tab.unread) {
 			tab.unread = true;
 			tab.doneAt = Date.now();
 			this.saveMeta();
