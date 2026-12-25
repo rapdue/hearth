@@ -3,12 +3,14 @@ import { saveSettings, tempDir, terminalText, typeInTerminal } from './helpers';
 
 test('a page in its own window: its tabs move there, both windows keep each other’s tabs', async ({ page, context, request }) => {
 	const home = tempDir('home'), work = tempDir('work');
+	// The key of a section, as the app writes it: folder names ignore case only on Windows and macOS.
+	const key = (dir: string) => (process.platform === 'linux' ? dir : dir.toLowerCase());
 	await saveSettings(request, {
 		'consoleTabs@e2e': null,
 		homeDir: home,
 		consoleSecs: JSON.stringify([home, work]),
 		consolePages: JSON.stringify([{ id: 'main', name: 'Main' }, { id: 'w', name: 'Work' }]),
-		consoleSecPage: JSON.stringify({ [home.toLowerCase()]: 'main', [work.toLowerCase()]: 'w' })
+		consoleSecPage: JSON.stringify({ [key(home)]: 'main', [key(work)]: 'w' })
 	});
 	const tabTitles = async () => {
 		const s = await (await request.get('/api/settings')).json();
