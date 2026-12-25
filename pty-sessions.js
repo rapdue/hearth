@@ -1,6 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const { folderOf, startFolder } = require('./agent-folder');
+const { withCwdReport, reportedCwd } = require('./shell-cwd');
 
 const SCROLLBACK_MAX = 120000;
 const SCROLLBACK_KEEP = 100000;
@@ -163,7 +164,8 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       const { file, args } = resolveShell(shell, { platform, exists, resume, yolo, env, via: startMode() });
       const ptyEnv = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(id ? hookEnv(id) : {}) };
       delete ptyEnv.NO_COLOR;
-      const start = f => spawn(f, args, { name: 'xterm-256color', cols, rows, cwd: dir, env: ptyEnv });
+      const launch = withCwdReport(file, args, ptyEnv, platform);
+      const start = f => spawn(f, launch.args, { name: 'xterm-256color', cols, rows, cwd: dir, env: ptyEnv });
       let term;
       try {
         try { term = start(file); } catch (e) {
@@ -183,7 +185,10 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
       sess = { term, buf: '', listeners: new Set([listener]), cols, rows, dir };
       if (id) sessions.set(id, sess);
       listener.init({ cols, rows, fresh: true });
+      const report = {};
       term.onData(data => {
+        const at = reportedCwd(report, data, platform);
+        if (at) follow(id, { cwd: at });
         sess.buf += data;
         if (sess.buf.length > SCROLLBACK_MAX) sess.buf = sess.buf.slice(-SCROLLBACK_KEEP);
         for (const l of sess.listeners) l.data(data);

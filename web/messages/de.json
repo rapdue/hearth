@@ -90,7 +90,7 @@
 	"reveal_reuse": "Explorer-Fenster wiederverwenden",
 	"reveal_reuse_desc": "„Im Explorer öffnen“ holt ein Fenster, das den Ordner schon zeigt, nach vorne. Dauert länger; aus: jedes Mal ein neues Fenster.",
 	"auto_move": "Sessions beim Ordnerwechsel mitverschieben",
-	"auto_move_desc": "Wechselt eine AI-CLI in einen anderen Ordner oder Worktree, wandert ihr Tab in den passenden Abschnitt. Aus: Der Tab bleibt dort, wo er gestartet wurde. Braucht den Status über Hooks.",
+	"auto_move_desc": "Wechselt eine Shell (cd) oder AI-CLI in einen anderen Ordner oder Worktree, wandert ihr Tab in den passenden Abschnitt. Aus: Der Tab bleibt dort, wo er gestartet wurde. AI-CLIs brauchen dafür den Status über Hooks.",
 	"usage": "Usage",
 	"running_today": "Running-Zeit (heute)",
 	"reset_today_tip": "Heutige Running-Zeit zurücksetzen",

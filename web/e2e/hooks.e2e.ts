@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { expect, test } from '@playwright/test';
+import path from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
 import { demoRepo, saveSettings, tempDir, terminalText, typeInTerminal } from './helpers';
 
 /** What a hook script does, typed into the terminal: reports an event of this tab. */
@@ -26,9 +27,24 @@ test('an event reported by a hook sets the state of its tab', async ({ page, req
 	expect((await request.post('/api/agentstate?tab=x&event=Stop')).status()).toBe(403);
 });
 
-/** A hook event that names the CLI's working folder. */
-const reportFolder = (cwd: string) =>
-	`node -e "fetch(process.env.HEARTH_HOOK_URL+'?tab='+process.env.HEARTH_TAB+'&event=userPromptSubmitted',{method:'POST',headers:{'x-hearth-token':process.env.HEARTH_HOOK_TOKEN},body:JSON.stringify({cwd:'${cwd.replace(/\\/g, '/')}'})}).then(r=>console.log('sent-'+r.status))"`;
+/**
+ * Stands in for an AI CLI: stays running, so the shell shows no prompt, and reports each typed folder
+ * as its working folder. 'die' ends the shell with it.
+ */
+const FAKE_CLI = `require('readline').createInterface({ input: process.stdin }).on('line', l => {
+	if (l === 'die') return process.kill(process.ppid);
+	fetch(process.env.HEARTH_HOOK_URL + '?tab=' + process.env.HEARTH_TAB + '&event=userPromptSubmitted',
+		{ method: 'POST', headers: { 'x-hearth-token': process.env.HEARTH_HOOK_TOKEN }, body: JSON.stringify({ cwd: l }) })
+		.then(r => console.log('sent-' + r.status));
+});
+console.log('cli-ready');`;
+async function startFakeCli(page: Page) {
+	const file = path.join(tempDir('cli'), 'cli.js');
+	fs.writeFileSync(file, FAKE_CLI);
+	await typeInTerminal(page, `node '${file.replace(/\\/g, '/')}'`);
+	await expect(terminalText(page)).toContainText('cli-ready');
+}
+const reportFolder = (cwd: string) => cwd.replace(/\\/g, '/');
 
 test('auto move: off by default; on, the tab follows the folder of its AI CLI', async ({ page, request }) => {
 	const home = tempDir('home');
@@ -36,6 +52,7 @@ test('auto move: off by default; on, the tab follows the folder of its AI CLI', 
 	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleSecAuto: null, consolePages: null, consoleSecPage: null, autoMove: null, homeDir: home });
 	await page.goto('/');
 	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await startFakeCli(page);
 
 	await typeInTerminal(page, reportFolder(repo));
 	await expect(terminalText(page)).toContainText('sent-200');
@@ -71,14 +88,29 @@ test('auto move: a newly started process is back in the folder of its tab', asyn
 	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleSecAuto: null, consolePages: null, consoleSecPage: null, agentHooks: '0', autoMove: '1', homeDir: home });
 	await page.goto('/');
 	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await startFakeCli(page);
 	await typeInTerminal(page, reportFolder(repo));
 	await expect(page.locator('.grp')).toHaveCount(2);
 
 	// The process ends; the next one starts where the tab was started, as after a server restart.
-	await typeInTerminal(page, 'exit');
+	await typeInTerminal(page, 'die');
 	await expect(terminalText(page)).toContainText('Process exited');
 	await page.reload();
 	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await expect(page.locator('.grp')).toHaveCount(1);
+	await expect(page.locator('.grp [data-id]')).toHaveCount(1);
+});
+
+test('auto move: a cd in the shell moves the tab', async ({ page, request }) => {
+	const home = fs.realpathSync.native(tempDir('home'));
+	const repo = demoRepo().dir.replace(/\\/g, '/');
+	await saveSettings(request, { 'consoleTabs@e2e': null, consoleSecs: null, consoleSecAuto: null, consolePages: null, consoleSecPage: null, agentHooks: '0', autoMove: '1', homeDir: home });
+	await page.goto('/');
+	await expect(page.locator('[data-st]')).toHaveText('TTY active');
+	await typeInTerminal(page, `cd '${repo}'`);
+	await expect(page.locator('.grp')).toHaveCount(2);
+	await expect(page.locator('.grp').nth(1).locator('[data-id]')).toHaveCount(1);
+	await typeInTerminal(page, `cd '${home.replace(/\\/g, '/')}'`);
 	await expect(page.locator('.grp')).toHaveCount(1);
 	await expect(page.locator('.grp [data-id]')).toHaveCount(1);
 });

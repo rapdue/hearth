@@ -268,6 +268,8 @@ export class Tab {
 		});
 		term.onBell(() => this.#signal(t.notify_signal()));
 		term.parser.registerOscHandler(9, (d) => {
+			// 9;9 is the shell telling its folder, not a notification.
+			if (d.startsWith('9;')) return true;
 			this.#signal(d || t.notify_done());
 			return true;
 		});

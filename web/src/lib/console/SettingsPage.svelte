@@ -217,7 +217,7 @@
 				{/if}
 				<div class={row}>
 					<span class={lab}>{t.auto_move()}<span class={desc}>{t.auto_move_desc()}</span></span>
-					<Switch checked={settings.get('autoMove') === '1'} disabled={!hooksUsed} onCheckedChange={(on) => settings.set('autoMove', on ? '1' : '0')} data-set="autoMove" />
+					<Switch checked={settings.get('autoMove') === '1'} onCheckedChange={(on) => settings.set('autoMove', on ? '1' : '0')} data-set="autoMove" />
 				</div>
 				<div class="{row} flex-col !items-stretch">
 					<span class={lab}>{t.default_folder()}<span class={desc}>{t.default_folder_desc()}</span></span>
