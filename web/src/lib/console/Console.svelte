@@ -86,7 +86,7 @@
 	const groups = $derived(con.groups(query));
 	const keys = $derived(groups.map((g) => g.key));
 	const allCol = $derived(keys.length > 0 && keys.every((k) => con.collapsed.has(k)));
-	const view = $derived(con.gitRepo ? 'git' : con.filesDir ? 'files' : !con.cur ? 'empty' : con.cur.ask && con.askOpen === con.cur.id ? 'ask' : 'term');
+	const view = $derived(con.gitRepo ? 'git' : con.filesDir ? 'files' : !con.cur ? 'empty' : con.cur.ask && con.askOpen === con.cur.ask.id ? 'ask' : 'term');
 	// Codex runs Hearth's hooks only once they are trusted: said in its tab until one has reported.
 	const codexHint = $derived(
 		view === 'term' &&
@@ -350,7 +350,7 @@
 			data-wrap
 		></div>
 		{#if view === 'ask' && con.cur}
-			{#key con.cur.ask?.id}
+			{#key con.cur.id}
 				<AskView tab={con.cur} />
 			{/key}
 		{/if}

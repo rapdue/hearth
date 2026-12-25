@@ -12,11 +12,13 @@
 
 	function useAll() {
 		questions.forEach((q, i) => {
-			if (!tab.drafts[i]?.trim()) tab.drafts[i] = q.recommendation;
+			if (!tab.drafts[i]?.trim()) use(i);
 		});
 	}
 	// The page closes when the server says the questions are gone.
-	const send = (dismiss = false) => tab.answer(dismiss);
+	let notReady = $state(false);
+	const send = (dismiss = false) => (notReady = !tab.answer(dismiss));
+	const use = (i: number) => ((tab.drafts[i] = questions[i].recommendation), tab.draftChanged());
 
 	const btn = 'rounded-md border border-line-2 bg-secondary px-3 py-1.5 text-[12.5px] font-medium text-foreground transition-colors hover:bg-hover-2';
 </script>
@@ -27,7 +29,7 @@
 		<span class="truncate text-[12.5px] font-medium text-foreground">{t.questions_title({ name: tab.title })}</span>
 	</header>
 	<div class="min-h-0 flex-1 overflow-y-auto">
-		<form class="mx-auto flex max-w-3xl flex-col gap-4 p-4" onsubmit={(e) => (e.preventDefault(), send())}>
+		<form class="flex w-full flex-col gap-4 p-4" onsubmit={(e) => (e.preventDefault(), send())}>
 			{#each questions as q, i (i)}
 				<section class="rounded-xl border border-line-2 bg-panel p-4" data-question>
 					<h2 class="text-[13.5px] font-semibold text-foreground">{i + 1}. {q.title}</h2>
@@ -36,7 +38,7 @@
 						<div class="mt-2.5 rounded-lg border border-link-border bg-link-bg px-3 py-2 text-[12.5px]">
 							<span class="font-semibold text-link">{t.question_recommendation()}:</span>
 							<span class="whitespace-pre-wrap text-foreground">{q.recommendation}</span>
-							<button type="button" class="mt-1.5 block text-[12px] font-medium text-link hover:underline" onclick={() => (tab.drafts[i] = q.recommendation)} data-use>{t.question_use()}</button>
+							<button type="button" class="mt-1.5 block text-[12px] font-medium text-link hover:underline" onclick={() => use(i)} data-use>{t.question_use()}</button>
 						</div>
 					{/if}
 					<textarea
@@ -44,9 +46,12 @@
 						placeholder={t.question_answer()}
 						aria-label="{t.question_answer()}: {q.title}"
 						bind:value={tab.drafts[i]}
+						oninput={() => tab.draftChanged()}
 					></textarea>
 				</section>
 			{/each}
+			{#if tab.askLost}<p class="text-[12px] text-dim" data-ask-lost>{t.questions_lost()}</p>{/if}
+			{#if notReady}<p class="text-[12px] text-err" data-ask-not-ready>{t.questions_not_ready()}</p>{/if}
 			<div class="flex flex-wrap items-center gap-2">
 				<button type="submit" class="{btn} !border-blue !bg-blue !text-white hover:!bg-blue-hover" data-ask-submit>{t.questions_submit()}</button>
 				{#if questions.some((q) => q.recommendation)}<button type="button" class={btn} onclick={useAll} data-use-all>{t.questions_use_all()}</button>{/if}

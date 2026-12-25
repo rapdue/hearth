@@ -55,8 +55,8 @@ class ConsoleStore implements TabHost {
 	gitRepo = $state('');
 	/** Folder shown in the file view ('' = none). */
 	filesDir = $state('');
-	/** Tab whose questions are shown in place of its terminal ('' = none). */
-	askOpen = $state('');
+	/** Questions shown in place of their tab's terminal (their id, 0 = none). */
+	askOpen = $state(0);
 	query = $state('');
 	/** Section or tab being renamed in place. */
 	renaming = $state<{ kind: 'tab' | 'grp'; id: string } | null>(null);
@@ -446,7 +446,7 @@ class ConsoleStore implements TabHost {
 	addTab(cwd: string, shell = this.defShell, o: Partial<TabMeta> & { restore?: boolean; defer?: boolean; select?: boolean } = {}) {
 		if (!this.#wrap) throw new Error('console not started');
 		const dir = (cwd || this.baseDir()).trim();
-		const meta: TabMeta = { id: o.id || uid(), cwd: dir, shell, title: o.title || this.nextTabName(dir, shell), customTitle: o.customTitle, kind: o.kind, unread: o.unread, doneAt: o.doneAt, resume: o.resume, blank: o.blank, moved: o.moved, yolo: o.yolo };
+		const meta: TabMeta = { id: o.id || uid(), cwd: dir, shell, title: o.title || this.nextTabName(dir, shell), customTitle: o.customTitle, kind: o.kind, unread: o.unread, doneAt: o.doneAt, resume: o.resume, blank: o.blank, moved: o.moved, yolo: o.yolo, ask: o.ask };
 		const tab = new Tab(this, this.#wrap, meta, !!o.restore);
 		const k = this.pk(tab.dir);
 		if (!this.secs.some((s) => this.pk(s) === k)) this.secs = [...this.secs, tab.dir];
@@ -502,6 +502,8 @@ class ConsoleStore implements TabHost {
 			this.filesDir = '';
 		}
 		this.act = id;
+		// Selecting a tab shows its session; the questions open only when asked for.
+		this.askOpen = 0;
 		for (const t of this.tabs) t.el.classList.toggle('act', t.id === id);
 		const t = this.cur;
 		if (!t) return;
@@ -538,11 +540,15 @@ class ConsoleStore implements TabHost {
 
 	openAsk(id: string) {
 		this.selectTab(id);
-		if (this.act === id) this.askOpen = id;
+		if (this.act === id) this.askOpen = this.cur?.ask?.id ?? 0;
+	}
+
+	askMoved(from: number, to: number) {
+		if (this.askOpen === from) this.askOpen = to;
 	}
 
 	closeAsk() {
-		this.askOpen = '';
+		this.askOpen = 0;
 		requestAnimationFrame(() => this.cur?.term.focus());
 	}
 

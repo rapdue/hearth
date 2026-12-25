@@ -284,7 +284,7 @@ function createPtySessions({ spawn, exists = fs.existsSync, homedir = os.homedir
     const open = s.ask;
     if (!open) return;
     s.ask = null;
-    for (const l of s.listeners) if (l.questions) l.questions(null, false);
+    for (const l of s.listeners) if (l.questions) l.questions(null, false, result.status || 'answered');
     open.resolve(result);
   }
 

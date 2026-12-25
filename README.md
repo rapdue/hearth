@@ -27,7 +27,7 @@ browser tab, and comes back after a restart.
   tab, and a section without tabs closes when its folder is deleted.
 - **Questions on a page.** Tell Claude Code to *ask me in Hearth*: its questions, each with a
   recommended answer, show on a page of the tab instead of the terminal, and the answers go back to
-  the session when you submit them. Only for Claude Code tabs opened by Hearth, which gets the tool
+  the session when you submit them. Unanswered questions stay with their tab over a restart; their answers are then typed into the resumed session. Only for Claude Code tabs opened by Hearth, which gets the tool
   through `--mcp-config`; its configuration is not changed.
 - **Sessions survive.** Open tabs and their output are kept by the server; after a restart the AI
   CLIs resume their last session. Old sessions can be reopened from the history.

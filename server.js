@@ -867,7 +867,7 @@ wss.on('connection', (ws, req) => {
     pending: () => (ws.readyState === 1 ? ws.bufferedAmount : 0),
     state: (state, replay, cli) => send({ type: 'state', state, replay, cli }),
     folder: ({ dir, create }) => send({ type: 'folder', dir, create }),
-    questions: (ask, replay) => send({ type: 'questions', ask, replay }),
+    questions: (ask, replay, status) => send({ type: 'questions', ask, replay, status }),
     conversation: (conversation, cli) => send({ type: 'conversation', conversation, cli }),
   });
 

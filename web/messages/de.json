@@ -266,5 +266,7 @@
 	"questions_submit": "Antworten absenden",
 	"questions_dismiss": "Verwerfen",
 	"questions_open_hint": "{count} noch offen",
-	"notify_questions": "Hat Fragen an dich"
+	"notify_questions": "Hat Fragen an dich",
+	"questions_lost": "Diese Fragen sind von vor dem Neustart. Beim Absenden werden die Antworten als Nachricht in die Session getippt.",
+	"questions_not_ready": "Die AI-CLI ist gerade nicht bereit. Warte, bis sie läuft und nichts bestätigt haben will, dann sende nochmals."
 }

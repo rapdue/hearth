@@ -29,12 +29,22 @@ export interface TabHost {
 	follow(tab: Tab, dir: string, create: boolean): void;
 	/** A new process was started in the tab: it is shown in its start folder again. */
 	home(tab: Tab): void;
+	/** The same questions got another id: their page stays open. */
+	askMoved(from: number, to: number): void;
 }
 
 /** Questions of the AI CLI, answered on their own page instead of in the terminal. */
 export type Ask = { id: number; questions: { title: string; body: string; recommendation: string }[] };
 
+/** Open questions as they are saved with their tab, to be there again after a restart. */
+export type SavedAsk = { questions: Ask['questions']; drafts: string[] };
+// Ids of saved questions: below zero, the server's are above.
+let savedIds = 0;
+// Control characters could end the paste early and run what follows.
+const plain = (s: string) => s.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
+
 export type TabMeta = {
+	ask?: SavedAsk;
 	id: string;
 	cwd: string;
 	shell: string;
@@ -100,6 +110,11 @@ export class Tab {
 	/** Open questions of the AI CLI, and what the user has typed so far. */
 	ask = $state.raw<Ask | null>(null);
 	drafts = $state<string[]>([]);
+	/** No call waits for the answers any more (restart): they are typed into the session. */
+	askLost = $state(false);
+	/** A shell prompt is in front, not an AI CLI. */
+	#atShell = false;
+	#waiting = false;
 
 	readonly el: HTMLDivElement;
 	readonly term: Terminal;
@@ -138,6 +153,7 @@ export class Tab {
 		this.resume = m.resume || '';
 		this.blank = !!m.blank;
 		this.yolo = !!m.yolo;
+		if (m.ask) this.#restoreAsk(m.ask);
 		// A restored AI CLI tab picks up its last session when its pty is gone.
 		// Not for a blank one: the folder's last conversation is then another tab's or an older one.
 		this.#autoResume = restored && !this.resume && !this.blank && this.kind ? '__last__' : '';
@@ -178,7 +194,19 @@ export class Tab {
 	}
 
 	get meta(): TabMeta {
-		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, blank: this.blank, moved: this.moved, yolo: this.yolo };
+		return { id: this.id, cwd: this.cwd, shell: this.shell, title: this.title, customTitle: this.customTitle, kind: this.kind, unread: this.unread, doneAt: this.doneAt, resume: this.resume, blank: this.blank, moved: this.moved, yolo: this.yolo, ask: this.ask ? { questions: this.ask.questions, drafts: [...this.drafts] } : undefined };
+	}
+
+	#restoreAsk(saved: SavedAsk) {
+		this.ask = { id: --savedIds, questions: saved.questions };
+		this.drafts = saved.questions.map((_, i) => saved.drafts[i] || '');
+		this.askLost = true;
+	}
+
+	/** Saves what was typed, once the typing pauses. */
+	draftChanged() {
+		clearTimeout(this.#timers.draft);
+		this.#timers.draft = setTimeout(() => this.#host.saveMeta(), 400);
 	}
 
 	/** Takes over what another window saved about this tab. */
@@ -191,6 +219,10 @@ export class Tab {
 		this.doneAt = m.doneAt || 0;
 		this.resume = m.resume || '';
 		this.blank = !!m.blank;
+		// What is typed here counts in the window that shows the tab.
+		if (this.#host.owns(this)) return;
+		if (m.ask) this.#restoreAsk(m.ask);
+		else this.ask = null;
 	}
 
 	#setKind(k: string) {
@@ -224,6 +256,8 @@ export class Tab {
 		clearTimeout(this.#timers.wt);
 		clearTimeout(this.#timers.quiet);
 		this.#hooked = state !== 'end';
+		this.#waiting = state === 'waiting';
+		if (state !== 'end') this.#atShell = false;
 		this.working = state === 'working';
 		if (this.working) this.#watchQuiet();
 		else if (!replay && state === 'waiting') this.#host.notify(this, t.notify_waiting());
@@ -275,7 +309,10 @@ export class Tab {
 		term.onBell(() => this.#signal(t.notify_signal()));
 		term.parser.registerOscHandler(9, (d) => {
 			// 9;9 is the shell telling its folder, not a notification.
-			if (d.startsWith('9;')) return true;
+			if (d.startsWith('9;')) {
+				this.#atShell = true;
+				return true;
+			}
 			this.#signal(d || t.notify_done());
 			return true;
 		});
@@ -394,7 +431,7 @@ export class Tab {
 		this.connect();
 	}
 
-	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean; ask?: Ask | null; conversation?: string }) {
+	#onMessage(m: { type: string; cols?: number; rows?: number; fresh?: boolean; data?: string; code?: number; state?: string; replay?: boolean; cli?: string; dir?: string; create?: boolean; ask?: Ask | null; status?: string; conversation?: string }) {
 		const fits = (m.cols || 0) > 20 && (m.rows || 0) > 5;
 		if (m.type === 'resize') {
 			if (fits)
@@ -406,8 +443,12 @@ export class Tab {
 		} else if (m.type === 'init') {
 			// The scrollback follows: without this a reconnect would show it twice.
 			if (!m.fresh) this.term.reset();
-			// A new pty has no questions; those of a running one are sent again.
-			if (m.fresh) this.ask = null;
+			// A new pty has no call waiting; the questions of a running one are sent again.
+			if (m.fresh) {
+				this.#atShell = false;
+				this.#waiting = false;
+				if (this.ask) this.askLost = true;
+			}
 			this.#keys.reset();
 			this.#replaying = false;
 			if (fits)
@@ -437,10 +478,18 @@ export class Tab {
 			this.#onState(m.state || '', !!m.replay);
 		} else if (m.type === 'questions') {
 			const ask = m.ask || null;
-			// The same questions again after a reconnect: keep what was typed.
-			if (ask?.id !== this.ask?.id) this.drafts = ask ? ask.questions.map(() => '') : [];
-			this.ask = ask;
-			if (ask && !m.replay) this.#host.notify(this, t.notify_questions());
+			if (ask) {
+				// The same questions again after a reconnect or reload: keep what was typed.
+				if (JSON.stringify(ask.questions) !== JSON.stringify(this.ask?.questions)) this.drafts = ask.questions.map(() => '');
+				else this.#host.askMoved(this.ask!.id, ask.id);
+				this.ask = ask;
+				this.askLost = false;
+				if (!m.replay) this.#host.notify(this, t.notify_questions());
+			} else if (m.status === 'closed') {
+				// Not answered, the session just ended: they stay with the tab.
+				this.askLost = !!this.ask;
+			} else this.ask = null;
+			this.#host.saveMeta();
 		} else if (m.type === 'conversation') {
 			// What a restart, or a start after the server was gone, resumes.
 			const id = m.conversation || '';
@@ -511,10 +560,26 @@ export class Tab {
 		this.connect(true);
 	}
 
-	/** Sends the answers to the open questions; dismiss: none. false: not connected. */
+	/** Sends the answers to the open questions; dismiss: none. false: nobody there to take them. */
 	answer(dismiss = false) {
-		if (!this.ask || this.ws?.readyState !== 1) return false;
+		if (!this.ask) return false;
+		if (this.askLost) return this.#answerLost(dismiss);
+		if (this.ws?.readyState !== 1) return false;
 		this.send({ type: 'answer', askId: this.ask.id, answers: dismiss ? null : [...this.drafts] });
+		return true;
+	}
+
+	#answerLost(dismiss: boolean) {
+		if (!dismiss) {
+			// Only into a running program that takes a paste as one text, and not into its permission prompt.
+			if (this.ws?.readyState !== 1 || this.#atShell || this.#waiting || !this.term.modes.bracketedPasteMode) return false;
+			const text = this.ask!.questions.map((q, i) => `${i + 1}. ${q.title}\nAnswer: ${this.drafts[i]?.trim() || '(left open)'}`).join('\n\n');
+			this.term.paste(plain(`My answers to the questions you asked in Hearth before the restart:\n\n${text}`));
+			// On its own: together with the paste it would be a line break in it.
+			setTimeout(() => this.send({ type: 'input', data: '\r' }), 300);
+		}
+		this.ask = null;
+		this.#host.saveMeta();
 		return true;
 	}
 
